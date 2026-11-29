@@ -27,3 +27,7 @@ Consulta normativa em 28/11/2026. Base técnica `9e6229c45b83b2ecf15fe7d62e04ed0
 | J1 | [STF, Tema 967, RE 1.054.110](https://portal.stf.jus.br/jurisprudenciaRepercussao/verAndamentoProcesso.asp?classeProcesso=RE&incidente=5206938&numeroTema=967) | Reconhece competência municipal dentro dos parâmetros federais e veda restrições incompatíveis com a livre iniciativa e a livre concorrência. A aplicação à cobrança específica de SJC depende de revisão jurídica. |
 
 Antes de usar a matriz para uma decisão operacional, confirmar atos supervenientes, portarias, orientações formais e eventual efeito judicial aplicável. Manter histórico por município, artigo, início/fim de vigência e evidência consultada.
+
+## Continuidade
+
+- [REG-001.1 — critérios municipais e elegibilidade cadastral](reg-001-1-elegibilidade-municipal.md)

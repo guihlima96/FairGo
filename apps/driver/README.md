@@ -55,6 +55,13 @@ Com o backend de homologação em loopback, configure o túnel e execute o app c
 Com o backend e o APK desta revisão, use dados fictícios e o túnel USB descrito acima.
 
 1. Digite um CPF válido, cole com e sem pontuação e tente um 12º dígito. Corrija um dígito no meio e apague junto a um ponto. Confira o cursor, a apresentação XXX.XXX.XXX-XX e a rejeição de um verificador inválido.
-2. No cadastro, tente senhas de 7, 8, 32 e 33 caracteres e uma confirmação divergente. Confira os olhos dos dois campos e cole uma senha com espaço no início, meio ou fim (inclusive U+00A0) no cadastro e na redefinição. Confira “A senha não pode conter espaços.” e que o texto colado permanece intacto. Teste o login com credencial legada longa com espaços. A homologação física da PR #30 foi confirmada; repetir estes cenários no S10e para a PR #31. Volte da etapa de senha e confira que ambos os campos estão vazios e ocultos ao retornar.
+2. No cadastro, tente senhas de 7, 8, 32 e 33 caracteres e uma confirmação divergente. Confira os olhos dos dois campos e cole uma senha com espaço no início, meio ou fim (inclusive U+00A0) no cadastro e na redefinição. Confira “A senha não pode conter espaços.” e que o texto colado permanece intacto. Teste o login com credencial legada longa com espaços. As homologações físicas das PRs #30 e #31 foram confirmadas pelo responsável no S10e. Volte da etapa de senha e confira que ambos os campos estão vazios e ocultos ao retornar.
 3. Entre com uma conta legada cuja senha tenha mais de 32 caracteres. No fluxo interno de recuperação por e-mail, cole o token integral, alterne os três olhos individualmente e redefina a senha. Confira que a sessão anterior é revogada, a nova senha permite login e o logout encerra a sessão.
 4. Confira a verificação de e-mail e a legibilidade em retrato e paisagem. Não inclua CPF, senha, token ou conteúdo do e-mail em capturas ou registros de homologação.
+
+### Resultado da homologação física das PRs #30 e #31
+
+- A [PR #30](https://github.com/guihlima96/FairGo/pull/30) teve cadastro, login, verificação de e-mail e recuperação de acesso confirmados pelo responsável.
+- A [PR #31](https://github.com/guihlima96/FairGo/pull/31) teve **19 de 19 testes aprovados** no Samsung Galaxy S10e, segundo o responsável. Criação de conta 10/10, recuperação de acesso 6/6 e compatibilidade e regressão 3/3.
+
+Os resultados são de homologação interna. A exposição pública depende da conclusão das pendências [operacionais e de segurança](../../docs/pendencias/operacao-seguranca.md) e [regulatórias](../../docs/compliance/README.md).
