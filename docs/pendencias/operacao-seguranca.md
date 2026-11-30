@@ -9,3 +9,5 @@
 | OS-05 | Avaliar | Avaliar integração com antivírus externo para o fluxo de documentos. | [Backend](../../backend/README.md) |
 | OS-06 | Validar antes da exposição pública | Validar o proxy confiável e a prevenção de acesso direto. Calibrar as janelas por par, conta, origem e sistema com redes compartilhadas, IPv6 e carga concorrente. Medir contenção e indisponibilidade se a cota global for esgotada. | [#8](https://github.com/guihlima96/FairGo/pull/8), [Etapa 5](../etapa-5-driver-admin.md) |
 | OS-07 | Avaliar | Avaliar ferramenta de migrações versionadas, como Flyway, quando a evolução do esquema justificar. A atualização de restrições que rodava a cada reinício já foi corrigida. | [#7](https://github.com/guihlima96/FairGo/pull/7), revisão do projeto |
+
+REG-001.3 prepara catálogo e consulta temporal em migração manual. Permanecem pendentes o inventário do ambiente instalado, validação normativa e autorização de promoção de SJC, procedimento de sucessão de publicação sem término, e ensaio de baseline Flyway em OS-07.

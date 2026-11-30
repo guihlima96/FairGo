@@ -56,3 +56,5 @@ jobs:
             python3 tests/test_driver.py
           done
           python3 tests/test_driver_documentos.py
+      - name: Ensaiar migração territorial em bancos descartáveis
+        run: python3 tests/test_migracao_territorial.py
