@@ -65,3 +65,9 @@ Com o backend e o APK desta revisão, use dados fictícios e o túnel USB descri
 - A [PR #31](https://github.com/guihlima96/FairGo/pull/31) teve **19 de 19 testes aprovados** no Samsung Galaxy S10e, segundo o responsável. Criação de conta 10/10, recuperação de acesso 6/6 e compatibilidade e regressão 3/3.
 
 Os resultados são de homologação interna. A exposição pública depende da conclusão das pendências [operacionais e de segurança](../../docs/pendencias/operacao-seguranca.md) e [regulatórias](../../docs/compliance/README.md).
+
+## Galaxy S10e — Meus veículos
+1. Usar a branch da PR #37 e o roteiro USB acima, com backend e conta fictícia de homologação. Entrar e abrir Meus veículos. Conferir a lista vazia com uma conta nova.
+2. Cadastrar uma placa fictícia disponível (formatos ABC-1234 ou ABC-1D23). Conferir o estado retornado, dados técnicos ausentes e CRLV ainda não anexado. Voltar e reabrir a placa para retomar o cadastro.
+3. Preencher ano, portas, ar-condicionado e código municipal de sete dígitos usado na homologação. Salvar, voltar e consultar novamente. Editar e conferir a situação devolvida pelo servidor. Conferir teclado, rolagem e leitura em retrato e paisagem.
+4. Interromper a conexão durante a criação. Restaurar o túnel e atualizar a lista antes de nova tentativa. Testar conflito com placa existente e expiração da sessão. Sair, entrar com outra conta e confirmar o isolamento.

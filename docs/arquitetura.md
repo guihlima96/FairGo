@@ -174,3 +174,7 @@ Na decisão de aprovação, `ValidacaoAdmin` obtém o ano em America/Sao_Paulo e
 ## REG-001.3 — Consulta temporal reutilizável
 
 O catálogo territorial e politicas_aplicaveis(data) permitem consultar versões por território e requisito. A decisão Admin continua consumindo o parâmetro legado com ElegibilidadeVeicular. Aprovação, histórico cadastral e situação Driver mantêm o fluxo da REG-001.2. [Modelo, privilégios e rollback](compliance/reg-001-1-elegibilidade-municipal.md#reg-0013--catálogo-territorial-em-preparação).
+
+### Catálogo de componentes do cliente Driver — veículos
+
+DriverApi compartilha o transporte autenticado entre objetos e listas JSON. Vehicle e VehicleData traduzem o contrato de veículos e conservam ano e portas como inteiros, ar-condicionado como booleano e município como texto de sete dígitos. A máscara compartilhada em lib/shared/input_mask.dart preserva a seleção durante a edição de CPF, telefone e placa. A área de veículos vive na árvore da sessão e perde seu estado em memória quando ela termina.
