@@ -62,3 +62,19 @@ Manter Java, JDBC, PostgreSQL e o backend compartilhado no monólito modular. Ev
 | Jurídico e privacidade | Compatibilidade local e federal, PPD, DPVAT/SPVAT, validade de evidências, não discriminação, direito a revisão, necessidade e retenção de dados, efeitos de mudança de regra em cadastros existentes. |
 | Contabilidade | Formas e documentos de inscrição previdenciária e enquadramento MEI. Confirmar eventual reflexo fiscal da expansão territorial em frente própria. |
 | Operação e Engenharia | Verificar configuração efetiva do banco alvo e evidências disponíveis, avaliar impacto em cadastros legados e aprovar procedimento de publicação, rollback e reavaliação. |
+
+## REG-001.3 — Catálogo territorial em preparação
+
+A migração manual separa identificação municipal, parâmetros operacionais legados e versões em estudo. A tabela municipios identifica território por IBGE com nome, UF e fonte. A única entrada inicial é São José dos Campos (3549904, SP), conforme o [IBGE](https://www.ibge.gov.br/cidades-e-estados/sp/sao-jose-dos-campos.html). A visão parametros_municipais_legados referencia os registros instalados, inclusive códigos ainda sem identificação confirmada. Nenhuma data ou norma é atribuída ao legado.
+
+politicas_territoriais registra requisito tipado, território, classificação, fonte, artigo legal, versão, estado, autoria, justificativa e instante. Geral e federal usam escopos próprios; municípios exigem referência ao catálogo. Cada publicação insere uma versão. Conceder ao publicador apenas SELECT e INSERT, sem UPDATE, DELETE, TRUNCATE ou propriedade dos objetos. Propostas podem coexistir. Uma exclusão GiST parcial rejeita períodos publicados sobrepostos inclusive entre transações. politicas_aplicaveis(data) seleciona versões publicadas no intervalo [início, fim). Planejar o término antes de publicar: substituir uma versão aberta requer procedimento auditado futuro.
+
+### Execução e recuperação
+
+Manter a API com credencial de runtime sem DDL e inicialização SQL desativada em produção. Os quatro scripts Spring atuais continuam atendendo desenvolvimento e CI. Após a inicialização atual, usar credencial de migração, verificar disponibilidade e permissão para btree_gist, inventariar objetos e comparar os limites instalados. Interromper se nomes ou estruturas divergirem. Gerar pg_dump -Fc, proteger a cópia e testar pg_restore --exit-on-error em banco isolado. Executar no diretório backend com psql -X -v ON_ERROR_STOP=1 -1 -f migrations/reg-001-3.sql. Registrar commit, executor, horário, backup e resultado no registro de mudança. A API continua lendo limites_municipais e usando ElegibilidadeVeicular. Publicação no catálogo ainda não altera a decisão administrativa.
+
+Para desfazer, interromper escrita no catálogo, exportar e conferir todas as versões, obter aprovação para retirar o catálogo e aplicar migrations/reg-001-3-rollback.sql com as mesmas opções transacionais. A extensão pode atender outros consumidores e permanece instalada. Restaurar backup integral em banco separado e validar antes de qualquer troca de ambiente, para evitar perda de gravações posteriores.
+
+### Parecer Flyway
+
+Recomendamos ensaio separado: comparar os quatro scripts com uma base restaurada, criar baseline explícita após verificar equivalência, validar checksums e executar a próxima migração com usuário dedicado. Isso oferece ordem e histórico por banco. Baseline incorreta pode ocultar diferenças, e inicializadores simultâneos podem competir por DDL. O pom e a inicialização Spring permanecem na configuração vigente. [Baseline](https://documentation.red-gate.com/flyway/reference/commands/baseline) e [Validate](https://documentation.red-gate.com/flyway/reference/commands/validate).

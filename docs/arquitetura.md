@@ -170,3 +170,7 @@ O [estudo de identidade](identidade-conceitual.md) orienta decisões futuras. Os
 No catálogo do domínio de mobilidade, `ElegibilidadeVeicular` recebe portas, presença de ar-condicionado e ano de fabricação. O método `elegivel` recebe o ano civil de referência e o limite municipal consultado, que pode estar ausente. Retorna verdadeiro para veículos com pelo menos quatro portas, ar-condicionado e idade entre zero e o menor dos limites geral (11) e municipal, inclusive. O componente Java pode ser chamado sem Spring, HTTP, JDBC ou relógio do sistema.
 
 Na decisão de aprovação, `ValidacaoAdmin` obtém o ano em America/Sao_Paulo e consulta dados_veiculo e limites_municipais pela chave IBGE. Dados técnicos ausentes ou município sem parâmetro impedem a aprovação. A decisão continua sujeita à conferência documental e ao bloqueio do cadastro. O Driver consulta os estados aprovados e mantém autorizadoParaCorridas falso. Os [critérios municipais em estudo](compliance/reg-001-1-elegibilidade-municipal.md) dependem de decisões posteriores.
+
+## REG-001.3 — Consulta temporal reutilizável
+
+O catálogo territorial e politicas_aplicaveis(data) permitem consultar versões por território e requisito. A decisão Admin continua consumindo o parâmetro legado com ElegibilidadeVeicular. Aprovação, histórico cadastral e situação Driver mantêm o fluxo da REG-001.2. [Modelo, privilégios e rollback](compliance/reg-001-1-elegibilidade-municipal.md#reg-0013--catálogo-territorial-em-preparação).
