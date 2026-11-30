@@ -178,3 +178,17 @@ O catálogo territorial e politicas_aplicaveis(data) permitem consultar versões
 ### Catálogo de componentes do cliente Driver — veículos
 
 DriverApi compartilha o transporte autenticado entre objetos e listas JSON. Vehicle e VehicleData traduzem o contrato de veículos e conservam ano e portas como inteiros, ar-condicionado como booleano e município como texto de sete dígitos. A máscara compartilhada em lib/shared/input_mask.dart preserva a seleção durante a edição de CPF, telefone e placa. A área de veículos vive na árvore da sessão e perde seu estado em memória quando ela termina.
+
+## DOC-001.1 — Leitura experimental de CRLV-e
+
+O processamento compartilhado ProcessoPdf mantém duas vagas entre leitura e rasterização, prazo de 15 segundos, heap de 160 MiB, 16 MiB de memória direta, pipes limitados a 4 MiB e descarte do stderr do filho. TextoPdf usa PDFBox 3.0.8 e retorna trechos posicionados apenas dentro do trabalhador, com limite de páginas, dimensões e texto. CrlvDigital interpreta o original antes de qualquer rasterização. O cadastro continua enviando o PDF diretamente para sanitização e cifra no Cofre. A prova de conceito só possui entrada Java interna.
+
+Referências oficiais: [Deliberação 180/2019](https://www.gov.br/transportes/pt-br/assuntos/transito/conteudo-contran/deliberacoes/deliberacao1802019.pdf) e [Resolução 793/2020, anexo](https://www.gov.br/transportes/pt-br/assuntos/transito/conteudo-contran/resolucoes/resolucao793-2020.pdf). Distinguir placa atual de placa anterior/UF e local de expedição de território de operação. Formas impressas, cópias digitalizadas e variações de rótulo, posição, colunas e cabeçalho precisam de avaliação em amostras autorizadas.
+
+A saída discrimina documento ilegível, não reconhecido, sem texto ou reconhecido. No último caso cada campo tem estado e valor textual ou inteiro. RENAVAM e chassi são identificadores textuais. A leitura procura rótulos completos na linha ou valor imediatamente abaixo com alinhamento horizontal na mesma página. Dois candidatos produzem ambiguidade. O reconhecimento de cabeçalho e a validação sintática não comprovam autenticidade ou validade do licenciamento. Textos livres e associação geométrica exigem revisão humana. Não há finalidade aprovada para extrair nome e CPF/CNPJ do proprietário. A lista de campos exclui esses dados; os trechos transitórios são descartados no encerramento do subprocesso. Portas, ar-condicionado e município de operação não são deduzidos.
+
+### Evolução sujeita a aprovação
+
+Avaliar OCR local com Tesseract para documentos sem camada textual, após medir consumo e qualidade. Validar assinatura requer verificar o original e cadeia de confiança. VIO/QR e consulta SENATRAN/SERPRO exigem autorização, finalidade, análise de privacidade e acesso oficial. Para preservar evidência, estudar original cifrado separado da cópia sanitizada, retenção e acesso auditado. Eventual persistência deve vincular revisão do CRLV, versão do extrator, estado por campo, valor proposto e confirmação/correção pelo motorista. A seleção de dados do proprietário dependerá de finalidade e autorização específicas.
+
+O subprocesso herda permissões do sistema operacional. Antes de uso público, exigir sandbox com usuário restrito, bloqueio de rede e escrita, cotas de CPU/memória e testes adversariais. O protótipo não segue links, abre anexos ou invoca ações do PDF. Usar somente documentos fictícios nesta etapa.
