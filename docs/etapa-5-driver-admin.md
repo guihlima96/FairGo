@@ -200,3 +200,7 @@ Ao abrir Entrar, o app valida a sessão armazenada consultando o perfil. O prazo
 ## INT-001.1 — entrega de e-mail
 
 O modo padrão preserva o comportamento sem envios. A homologação habilita a verificação de e-mail e a recuperação pelo destino previamente verificado. [Configuração, contratos e testes manuais](homologacao-email.md)
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+POST /api/driver/veiculos/crlv/analise exige Bearer Driver e multipart arquivo. Retorna documento, placa, fabricacao, autenticidadeVerificada=false e prova opaca. PUT /api/driver/veiculos/{id}/crlv no modo assistido recebe os mesmos bytes e os cabeçalhos X-FairGo-Analise e X-FairGo-Revisao (UUID anterior ou ausente). 409 indica conflito de prova, dados ou revisão; 422 requer conferência manual. A rota anterior de envio permanece compatível.

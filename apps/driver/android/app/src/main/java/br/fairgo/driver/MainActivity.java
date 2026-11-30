@@ -20,6 +20,35 @@ public class MainActivity extends FlutterActivity {
     private static final String ALIAS = "fairgo.driver.session.v1";
     private static final String STORE = "AndroidKeyStore";
 
+    private MethodChannel.Result picker;
+    @Override protected void onActivityResult(int request, int status, android.content.Intent data) {
+        super.onActivityResult(request,status,data);
+        if (request!=4731 || picker==null) return;
+        final var reply=picker;
+        picker=null;
+        if(status!=RESULT_OK || data==null || data.getData()==null){reply.success(null);return;}
+        var uri=data.getData();
+        if(!"content".equals(uri.getScheme())){reply.error("document","Documento indisponível",null);return;}
+        new Thread(()->{
+            try(var in=getContentResolver().openInputStream(uri);
+                var out=new java.io.ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];
+                int n;
+                while((n=in.read(buffer))!=-1){
+                    if(out.size()+n>4194304){runOnUiThread(()->reply.error("size","Máximo 4 MiB",null));return;}
+                    out.write(buffer,0,n);
+                }
+                String name="Documento PDF";
+                try(var cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null && cursor.moveToFirst() && cursor.getString(0)!=null) name=cursor.getString(0);
+                }
+                var result=new java.util.HashMap<String,Object>();
+                result.put("nome",name);result.put("bytes",out.toByteArray());
+                runOnUiThread(()->reply.success(result));
+            }catch(Exception e){runOnUiThread(()->reply.error("document","Documento indisponível",null));}
+        }).start();
+    }
+
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);
@@ -34,6 +63,16 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"br.fairgo.driver/pdf")
+            .setMethodCallHandler((call,result)->{
+                if(!"select".equals(call.method)){result.notImplemented();return;}
+                if(picker!=null){result.error("busy","Seleção em andamento",null);return;}
+                picker=result;
+                try {
+                    startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/pdf"),4731);
+                } catch(android.content.ActivityNotFoundException e){picker=null;result.error("document","Seletor indisponível",null);}
+            });
         AtomicFile file = new AtomicFile(new File(getNoBackupFilesDir(), "driver-session"));
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/session")
             .setMethodCallHandler((call, result) -> {

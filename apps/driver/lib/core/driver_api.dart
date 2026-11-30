@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'api_config.dart';
 import '../features/vehicles/vehicle.dart';
@@ -53,6 +55,9 @@ class DriverApi {
   Future<Object> _exchange(
     String method,
     String path, {
+    Uint8List? pdf,
+    String? proof,
+    String? revision,
     int? expected,
     bool readJson = false,
     String? token,
@@ -62,12 +67,32 @@ class DriverApi {
     if (base == null) {
       throw const DriverFailure('Configure a conexão com o FairGo.');
     }
+    final random = Random.secure();
     final client = HttpClient();
     Future<Object> send() async {
       final request = await client.openUrl(method, base.resolve(path));
       request.followRedirects = false;
       if (token != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (pdf != null) {
+        final boundary =
+            'FairGo${base64UrlEncode(List.generate(24, (_) => random.nextInt(256)))}';
+        request.headers.set(
+          'Content-Type',
+          'multipart/form-data; boundary=$boundary',
+        );
+        if (proof != null) {
+          request.headers.set('X-FairGo-Analise', proof);
+          request.headers.set('X-FairGo-Revisao', revision!);
+        }
+        request.add(
+          ascii.encode(
+            '--$boundary\r\nContent-Disposition: form-data; name="arquivo"; filename="crlv.pdf"\r\nContent-Type: application/pdf\r\n\r\n',
+          ),
+        );
+        request.add(pdf);
+        request.add(ascii.encode('\r\n--$boundary--\r\n'));
       }
       if (body != null) {
         request.headers.contentType = ContentType.json;
@@ -85,6 +110,19 @@ class DriverApi {
           throw const FormatException();
         }
         final status = response.statusCode;
+        if (pdf != null) {
+          throw DriverFailure(switch (status) {
+            401 => 'Sessão encerrada.',
+            404 => 'Análise indisponível ou veículo não localizado.',
+            409 =>
+              'Documento, revisão ou dados divergentes. Consulte o veículo.',
+            413 => 'O limite é 4 MiB.',
+            422 => 'Documento requer conferência manual.',
+            429 => 'Processamento ocupado ou limite de solicitações atingido.',
+            504 => 'Tempo de análise excedido.',
+            _ => 'Não foi possível confirmar a operação documental.',
+          }, status);
+        }
         if (path.startsWith('veiculos')) {
           throw DriverFailure(switch (status) {
             400 => 'Revise os dados do veículo.',
@@ -171,6 +209,35 @@ class DriverApi {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, dynamic>> analyzePdf(
+    String token,
+    Uint8List bytes,
+  ) async => await _exchange(
+    'POST',
+    'veiculos/crlv/analise',
+    token: token,
+    pdf: bytes,
+    expected: 200,
+    readJson: true,
+  ) as Map<String, dynamic>;
+  Future<void> attachPdf(
+    String token,
+    Vehicle v,
+    Uint8List bytes,
+    String proof,
+  ) async {
+    await _exchange(
+      'PUT',
+      'veiculos/${Vehicle.checkedId(v.id)}/crlv',
+      token: token,
+      pdf: bytes,
+      proof: proof,
+      revision: v.crlv ?? 'ausente',
+      expected: 200,
+      readJson: true,
+    );
   }
 
   Future<List<Vehicle>> vehicles(String token) async {

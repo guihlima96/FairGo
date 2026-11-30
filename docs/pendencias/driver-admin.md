@@ -50,3 +50,7 @@ Consulta, criação de placa e edição de dados técnicos disponíveis para hom
 PR #37 — homologação física do Galaxy S10e informada pelo responsável: 28 de 30 testes aprovados. Pendentes a validação efetiva de expiração ou revogação da sessão e a adequação visual ao layout proposto.
 
 DOC-001.1 — Antes de integrar a extração, homologar amostras autorizadas representativas, proteção de dados nos campos livres, sandbox do trabalhador e confirmação do motorista. A extração sintética é independente da aprovação administrativa.
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+Resultados informados pelo responsável: PR #37 com 28/30 na entrega e 29/30 após a correção visual da PR #39; PR #39 com 30/30 no Galaxy S10e. A expiração ou revogação efetiva da sessão permanece pendente de verificação física. DOC-001.2: homologar PDFs sintéticos no aparelho. Documentos reais dependem de privacidade, isolamento e procedimento aprovado.

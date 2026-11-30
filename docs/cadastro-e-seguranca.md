@@ -66,3 +66,7 @@ O FAIRGO deverá:
 6. Notificar o motorista antes do encerramento do período de elegibilidade.
 
 **Status:** requisitos aprovados para o FAIRGO, sujeitos à conformidade com a legislação aplicável.
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+Homologação sintética com extração de placa e ano de fabricação. O motorista confere os dados antes de cadastrar a placa, salvar a ficha e confirmar o anexo. Autenticidade, licenciamento e aprovação administrativa continuam independentes. O exercício do documento não fornece validade.

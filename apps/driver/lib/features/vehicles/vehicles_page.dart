@@ -63,7 +63,94 @@ class _VehiclesState extends State<VehiclesPage> {
     }
   }
 
+  Uint8List? pdf;
+  String? filename;
+  Map<String, dynamic>? preview;
+
+  void discard() {
+    pdf = null;
+    filename = null;
+    preview = null;
+  }
+
+  Future<void> pick() async {
+    final Map<String, dynamic>? file;
+    try {
+      file = await const MethodChannel('br.fairgo.driver/pdf')
+          .invokeMapMethod<String, dynamic>('select');
+    } on PlatformException catch (error) {
+      notice = error.code == 'size'
+          ? 'O limite é 4 MiB.'
+          : 'Falha ao abrir o documento.';
+      return;
+    }
+    if (file == null || !mounted) return;
+    discard();
+    filename = file['nome'] as String;
+    pdf = file['bytes'] as Uint8List;
+    final result = await widget.api.analyzePdf(widget.token, pdf!);
+    if (!mounted) return;
+    preview = result;
+    if (view == _View.create && result['placa']['estado'] == 'IDENTIFICADO') {
+      plate.text = result['placa']['texto'] as String;
+    }
+  }
+
+  Future<void> attach() async {
+    final v = selected!;
+    try {
+      await widget.api.attachPdf(
+        widget.token,
+        v,
+        pdf!,
+        preview!['prova'] as String,
+      );
+    } on DriverFailure catch (e) {
+      if (e.status == 401) rethrow;
+      if (!mounted) return;
+      discard();
+      view = _View.list;
+      items = null;
+      await detail(v.id);
+      notice = '${e.message} Confira a revisão antes de selecionar novamente.';
+      return;
+    }
+    if (!mounted) return;
+    discard();
+    view = _View.list;
+    items = null;
+    await detail(v.id);
+    notice = 'Revisão do CRLV atualizada.';
+  }
+
+  List<Widget> documentActions() => [
+    TextButton(
+      onPressed: busy ? null : () => run(pick),
+      child: Text(
+        pdf == null ? 'Selecionar CRLV-e (PDF até 4 MiB)' : 'Substituir PDF',
+      ),
+    ),
+    if (filename != null) Text(filename!),
+    if (preview != null)
+      Text(
+        "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
+      ),
+    if (pdf != null)
+      TextButton(
+        onPressed: busy ? null : () => setState(discard),
+        child: const Text('Cancelar documento'),
+      ),
+    if (view == _View.detail &&
+        preview?['documento'] == 'CRLV' &&
+        selected?.data != null)
+      OutlinedButton(
+        onPressed: busy ? null : () => run(attach),
+        child: const Text('Confirmar anexo do CRLV-e'),
+      ),
+  ];
+
   Future<void> list() async {
+    discard();
     view = _View.list;
     items = null;
     selected = null;
@@ -111,6 +198,9 @@ class _VehiclesState extends State<VehiclesPage> {
     view = _View.list;
     items = null;
     await detail(id);
+    if (mounted && preview != null && selected?.data == null) {
+      year.text = preview!['fabricacao']['numero']?.toString() ?? '';
+    }
   }
 
   Future<void> save() async {
@@ -226,6 +316,7 @@ class _VehiclesState extends State<VehiclesPage> {
                     child: const Text('Atualizar lista'),
                   ),
                 ] else if (view == _View.create) ...[
+                  ...documentActions(),
                   TextField(
                     controller: plate,
                     enabled: !busy,
@@ -253,6 +344,7 @@ class _VehiclesState extends State<VehiclesPage> {
                         ? 'CRLV ainda não anexado'
                         : 'CRLV anexado',
                   ),
+                  ...documentActions(),
                   if (selected!.data == null)
                     const Text('Dados técnicos ainda não informados.'),
                   const SizedBox(height: 12),

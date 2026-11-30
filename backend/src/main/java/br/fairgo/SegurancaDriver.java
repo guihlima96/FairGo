@@ -55,7 +55,7 @@ class SegurancaDriver {
                 .exceptionHandling(c -> c.authenticationEntryPoint((req,res,e) -> res.setStatus(401)))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.POST, "/api/driver/contas",
                         "/api/driver/sessoes", "/api/driver/recuperacao", "/api/driver/recuperacao/confirmacao").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/driver/veiculos",
+                        .requestMatchers(HttpMethod.POST, "/api/driver/veiculos", "/api/driver/veiculos/crlv/analise",
                                 "/api/driver/me/verificacoes/*/solicitacoes",
                                 "/api/driver/me/verificacoes/*/confirmacao").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/driver/me/documentos/*", "/api/driver/veiculos/*/dados",

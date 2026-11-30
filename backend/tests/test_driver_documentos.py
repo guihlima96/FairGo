@@ -40,6 +40,42 @@ class DocumentosDriver(unittest.TestCase):
         return [cnh] + [enviar_arquivo(rota + tipo, token)["id"]
                         for tipo in ("ANTECEDENTES", "FOTO_PERFIL", "RESIDENCIA")]
 
+    @unittest.skipUnless(os.getenv("FAIRGO_CRLV_HOMOLOGACAO")=="true","homologação desativada")
+    def test_crlv_assistido(self):
+        _, token = self.motorista()
+        _, outro = self.motorista()
+        placa = self.placa()
+        pdf = pdf_teste(texto=f"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: {placa}) Tj 0 -20 Td (ANO FABRICACAO: 2020) Tj 0 -20 Td (NOME: PRIVADO) Tj ET".encode())
+        rota = "/api/driver/veiculos"
+        def analisar(status, valor=pdf, sessao=token):
+            return enviar_arquivo(rota+"/crlv/analise",sessao,image=valor,method="POST",status=status)
+        analisar(401,sessao=None)
+        previa = analisar(200)
+        self.assertEqual(previa["placa"]["texto"],placa)
+        self.assertEqual(previa["fabricacao"]["numero"],2020)
+        self.assertFalse(previa["autenticidadeVerificada"])
+        self.assertNotIn("PRIVADO",str(previa))
+        self.assertEqual(request(rota,200,token=token),[])
+        id_ = request(rota,201,{"placa":placa},"POST",token)["id"]
+        alvo=rota+"/"+id_
+        def confirmar(status, arquivo=pdf, revisao="ausente", sessao=token, prova=None):
+            return enviar_arquivo(alvo+"/crlv",sessao,image=arquivo,status=status,
+                headers={"X-FairGo-Analise":prova or previa["prova"],"X-FairGo-Revisao":revisao})
+        confirmar(409,arquivo=pdf+b" ")
+        confirmar(404,sessao=outro,prova=analisar(200,sessao=outro)["prova"])
+        dados={"portas":4,"arCondicionado":True,"anoFabricacao":2021,"municipio":"0000002"}
+        request(alvo+"/dados",204,dados,"PUT",token)
+        confirmar(409)
+        self.assertIsNone(request(alvo,200,token=token)["revisaoCrlv"])
+        request(alvo+"/dados",204,dict(dados,anoFabricacao=2020),"PUT",token)
+        revisao=confirmar(200)["id"]
+        confirmar(409)
+        self.assertEqual(request(alvo,200,token=token)["revisaoCrlv"],revisao)
+        self.assertNotEqual(confirmar(200,revisao=revisao)["id"],revisao)
+        # Conta independente: esgotar o orçamento sem executar o extrator.
+        for _ in range(10): analisar(400,valor=b"invalid",sessao=outro)
+        analisar(429,valor=b"invalid",sessao=outro)
+
     def test_orientacao_publica(self):
         titular, token = self.motorista()
         _, outro = self.motorista()

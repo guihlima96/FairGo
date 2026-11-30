@@ -145,3 +145,7 @@ Cadastros pendentes ficam em incompletos ou prontos para análise. Os já decidi
 ### E-mail transacional de homologação
 
 O backend inicia com e-mail e SMS desativados. Para habilitar o Brevo em homologação, configurar as variáveis de remetente, credencial e lista explícita de destinatários no servidor. As permissões SQL existentes atendem aos fluxos de emissão e consumo. [Configuração e roteiro de validação](../docs/homologacao-email.md)
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+Em processo exclusivo de homologação, configurar FAIRGO_CRLV_HOMOLOGACAO=true e reiniciar com bind 127.0.0.1. Para desligar, remover a variável e reiniciar. Não encaminhar por proxy público. Usar somente PDFs sintéticos; não enviar credenciais ou documentos nos logs. A cota técnica inicial é de 12 análises/confirmações por titular a cada 15 minutos; dois subprocessos PDF simultâneos por instância, até 15 segundos, 160 MiB de heap e 16 MiB de memória direta por filho. Multipart em memória, até 4 MiB por arquivo e dez páginas. O subprocesso usa pipes e ambiente reduzido, mas herda permissões de SO. Antes de qualquer documento real, aprovar avaliação de privacidade e procedimento e implantar isolamento de filesystem, privilégios e rede.
