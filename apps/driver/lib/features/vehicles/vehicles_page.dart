@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
+import '../../core/theme.dart';
+import 'vehicle_card.dart';
 import '../../shared/input_mask.dart';
 import 'vehicle.dart';
 
@@ -193,89 +195,101 @@ class _VehiclesState extends State<VehiclesPage> {
         ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (view == _View.list) ...[
-              if (items?.isEmpty == true)
-                const Text('Nenhum veículo cadastrado.'),
-              for (final v in items ?? <Vehicle>[])
-                ListTile(
-                  title: Text(v.plate),
-                  subtitle: Text(v.status),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: busy ? null : () => run(() => detail(v.id)),
-                ),
-              if (items != null)
-                FilledButton(
-                  onPressed: busy
-                      ? null
-                      : () => setState(() {
-                          view = _View.create;
-                          plate.clear();
-                          notice = null;
-                        }),
-                  child: const Text('Adicionar veículo'),
-                ),
-              TextButton(
-                onPressed: busy ? null : () => run(list),
-                child: const Text('Atualizar lista'),
-              ),
-            ] else if (view == _View.create) ...[
-              TextField(
-                controller: plate,
-                enabled: !busy,
-                autocorrect: false,
-                enableSuggestions: false,
-                inputFormatters: [DigitMask('###-####', plate: true)],
-                decoration: const InputDecoration(
-                  labelText: 'Placa',
-                  hintText: 'ABC-1234 ou ABC-1D23',
-                ),
-              ),
-              FilledButton(
-                onPressed: busy ? null : () => run(create),
-                child: const Text('Cadastrar placa'),
-              ),
-            ] else ...[
-              Text(
-                selected!.plate,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text('Situação cadastral: ${selected!.status}'),
-              Text(
-                selected!.crlv == null
-                    ? 'CRLV ainda não anexado'
-                    : 'CRLV anexado',
-              ),
-              if (selected!.data == null)
-                const Text('Dados técnicos ainda não informados.'),
-              number('Ano de fabricação', year, 4),
-              number('Quantidade de portas', doors, 2),
-              number('Código do município (7 dígitos)', city, 7),
-              DropdownButtonFormField<bool>(
-                key: ValueKey((selected!.id, selected!.data?.air)),
-                initialValue: air,
-                decoration: const InputDecoration(labelText: 'Ar-condicionado'),
-                items: const [
-                  DropdownMenuItem(value: true, child: Text('Sim')),
-                  DropdownMenuItem(value: false, child: Text('Não')),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentWidth),
+            child: ListView(
+              padding: const EdgeInsets.all(pageInset),
+              children: [
+                if (view == _View.list) ...[
+                  if (items?.isEmpty == true)
+                    const Text('Nenhum veículo cadastrado.'),
+                  for (final v in items ?? <Vehicle>[])
+                    VehicleCard(
+                      vehicle: v,
+                      onTap: busy ? null : () => run(() => detail(v.id)),
+                    ),
+                  const SizedBox(height: 12),
+                  if (items != null)
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() {
+                              view = _View.create;
+                              plate.clear();
+                              notice = null;
+                            }),
+                      child: const Text('Adicionar veículo'),
+                    ),
+                  TextButton(
+                    onPressed: busy ? null : () => run(list),
+                    child: const Text('Atualizar lista'),
+                  ),
+                ] else if (view == _View.create) ...[
+                  TextField(
+                    controller: plate,
+                    enabled: !busy,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    inputFormatters: [DigitMask('###-####', plate: true)],
+                    decoration: const InputDecoration(
+                      labelText: 'Placa',
+                      hintText: 'ABC-1234 ou ABC-1D23',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: busy ? null : () => run(create),
+                    child: const Text('Cadastrar placa'),
+                  ),
+                ] else ...[
+                  Text(
+                    selected!.plate,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text('Situação cadastral: ${selected!.status}'),
+                  Text(
+                    selected!.crlv == null
+                        ? 'CRLV ainda não anexado'
+                        : 'CRLV anexado',
+                  ),
+                  if (selected!.data == null)
+                    const Text('Dados técnicos ainda não informados.'),
+                  const SizedBox(height: 12),
+                  number('Ano de fabricação', year, 4),
+                  const SizedBox(height: 12),
+                  number('Quantidade de portas', doors, 2),
+                  const SizedBox(height: 12),
+                  number('Código do município (7 dígitos)', city, 7),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<bool>(
+                    key: ValueKey((selected!.id, selected!.data?.air)),
+                    initialValue: air,
+                    decoration: const InputDecoration(
+                      labelText: 'Ar-condicionado',
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: true, child: Text('Sim')),
+                      DropdownMenuItem(value: false, child: Text('Não')),
+                    ],
+                    onChanged: busy ? null : (v) => setState(() => air = v),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Critérios comerciais: ao menos quatro portas e ar-condicionado. A aprovação depende da análise administrativa.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: busy ? null : () => run(save),
+                    child: const Text('Salvar dados técnicos'),
+                  ),
                 ],
-                onChanged: busy ? null : (v) => setState(() => air = v),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Critérios comerciais: ao menos quatro portas e ar-condicionado. A aprovação depende da análise administrativa.',
-              ),
-              FilledButton(
-                onPressed: busy ? null : () => run(save),
-                child: const Text('Salvar dados técnicos'),
-              ),
-            ],
-            if (busy) const LinearProgressIndicator(),
-            if (notice != null)
-              Semantics(liveRegion: true, child: Text(notice!)),
-          ],
+                if (busy) const LinearProgressIndicator(),
+                if (notice != null)
+                  Semantics(liveRegion: true, child: Text(notice!)),
+              ],
+            ),
+          ),
         ),
       ),
     ),

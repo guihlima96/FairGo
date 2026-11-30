@@ -1,0 +1,32 @@
+# Design System FAIRGO — UI-001.1
+
+A referência executável é o [ThemeData](../apps/driver/lib/core/theme.dart). Material 3 e Roboto preservam a linguagem da tela de abertura. O símbolo F continua desenhado em DriverMark com a mesma geometria.
+
+| Papel | Aplicação |
+|---|---|
+| #101A2C e #14233E | Fundo e superfícies de cartões/campos |
+| #1854DF e #FFFFFF | Ação primária preenchida e seu texto |
+| #679BFF | Foco, ícone veicular, ações em fundo escuro e detalhe do símbolo |
+| #B9C6DA | Contorno de controle em repouso |
+
+O título de marca usa displaySmall de 40; a placa usa titleLarge, a situação usa labelLarge e os detalhes usam corpo Material. Preservar escalonamento do sistema. No piloto, usar 24 de margem externa, 16 no cartão, 8 ou 12 entre grupos, raio 14 e largura de conteúdo até 600 pontos lógicos. Botões preenchidos e de contorno têm altura mínima 54; controles Material usam alvos de toque regulares. O cartão inteiro abre o detalhe.
+
+| Componente | Consumidores e estados |
+|---|---|
+| FilledButton e OutlinedButton | Abertura, acesso, cadastro e veículos. Ação disponível, pressionada, foco e desabilitada pelo callback nulo. |
+| TextField e InputDecorationTheme | Cadastro, recuperação e dados veiculares. Contorno de repouso, foco realçado e texto de orientação. SensitiveField acrescenta visibilidade individual e rótulo acessível. |
+| Card e VehicleCard | Superfície genérica no tema; placa, situação, dados técnicos e revisão de CRLV pertencem ao Driver. Ausência de dados e documento são informadas por escrito. |
+| AppBar, SafeArea, ListView | Cabeçalho, retorno e rolagem. Formulário veicular usa largura limitada e área disponível acima do teclado. |
+| LinearProgressIndicator e mensagens | Operação em andamento bloqueia reenvio. Lista vazia tem mensagem própria. Validação e confirmação usam texto em região semântica viva. |
+
+Antes do piloto, a lista mostrava placa e situação em ListTile; dados técnicos e CRLV exigiam abrir o detalhe. Agora a placa lidera o cartão e os dados já devolvidos na consulta ficam visíveis. [Comparação ilustrativa antes e depois](design-system-veiculos.svg). O desenho usa dados fictícios e não representa captura de aparelho.
+
+Para Passenger e Recharge, reutilizar primeiro papéis do tema e controles Material. Apenas extrair widget genérico quando houver consumidores concretos. Manter sessão, API, modelo Vehicle e elegibilidade fora do tema. Futuro seletor documental deve identificar tipo permitido e arquivo selecionado; prever cancelar, progresso com descrição acessível, erro recuperável e revisão antes de confirmar.
+
+## Homologação no Galaxy S10e
+
+1. Com conta de homologação, abrir Meus veículos vazia, adicionar placa e voltar. Conferir marca, contraste, foco, mensagens e resposta ao toque.
+2. Comparar cartão incompleto e cartão com dados técnicos com a resposta do detalhe. Verificar placa, situação, CRLV e texto sem corte em retrato e paisagem.
+3. Com teclado aberto, editar o último campo, rolar até salvar, testar entrada inválida e confirmar a mensagem de sucesso. Repetir com fonte ampliada.
+4. Ativar TalkBack, navegar em ordem pelo cartão, botão de retorno, campos e ação de salvar. Conferir que o estado é compreensível pela fala e que o toque no cartão abre o veículo correto.
+5. Reavaliar a adequação ao layout proposto na PR #37 após esta homologação. A validação física de sessão expirada ou revogada continua registrada separadamente.
