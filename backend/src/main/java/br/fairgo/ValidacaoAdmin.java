@@ -186,11 +186,17 @@ class ValidacaoAdmin {
     }
 
     private boolean veiculoElegivel(UUID id) {
-        return Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM dados_veiculo v JOIN limites_municipais m ON m.ibge=v.municipio
-                WHERE v.veiculo_id=? AND portas>=4 AND ar_condicionado
-                AND ? - ano_fabricacao BETWEEN 0 AND LEAST(11,m.idade_maxima))
-                """, Boolean.class, id, Year.now(FUSO).getValue()));
+        Year referencia = Year.now(FUSO);
+        return db.query("""
+                SELECT v.portas, v.ar_condicionado, v.ano_fabricacao, m.idade_maxima
+                FROM dados_veiculo v LEFT JOIN limites_municipais m ON m.ibge=v.municipio
+                WHERE v.veiculo_id=?
+                """, rs -> {
+                    if (!rs.next()) return false;
+                    var veiculo = new ElegibilidadeVeicular(rs.getInt("portas"),
+                            rs.getBoolean("ar_condicionado"), rs.getInt("ano_fabricacao"));
+                    return veiculo.elegivel(referencia, rs.getObject("idade_maxima", Integer.class));
+                }, id);
     }
 
     @GetMapping("/{alvo}/{id}/historico")

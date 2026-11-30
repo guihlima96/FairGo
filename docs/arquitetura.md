@@ -164,3 +164,9 @@ Na base 12b292c, o Driver Android cobre cadastro, sessão protegida, verificaç�
 | Flutter | SensitiveField atende cadastro, login e recuperação. Máscara, tema e armazenamento protegido são candidatos a reuso com segundo consumidor. DriverApi, rotas, regras de senha e DTOs seguem específicos do Driver. |
 
 O [estudo de identidade](identidade-conceitual.md) orienta decisões futuras. Os testes de arquitetura, a separação do login (ARQ-803.3) e o estudo de migrações versionadas com Flyway são entregas independentes que aguardam autorização específica.
+
+## REG-001.2 — Elegibilidade veicular
+
+No catálogo do domínio de mobilidade, `ElegibilidadeVeicular` recebe portas, presença de ar-condicionado e ano de fabricação. O método `elegivel` recebe o ano civil de referência e o limite municipal consultado, que pode estar ausente. Retorna verdadeiro para veículos com pelo menos quatro portas, ar-condicionado e idade entre zero e o menor dos limites geral (11) e municipal, inclusive. O componente Java pode ser chamado sem Spring, HTTP, JDBC ou relógio do sistema.
+
+Na decisão de aprovação, `ValidacaoAdmin` obtém o ano em America/Sao_Paulo e consulta dados_veiculo e limites_municipais pela chave IBGE. Dados técnicos ausentes ou município sem parâmetro impedem a aprovação. A decisão continua sujeita à conferência documental e ao bloqueio do cadastro. O Driver consulta os estados aprovados e mantém autorizadoParaCorridas falso. Os [critérios municipais em estudo](compliance/reg-001-1-elegibilidade-municipal.md) dependem de decisões posteriores.

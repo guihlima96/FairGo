@@ -177,7 +177,7 @@ class Validacao(unittest.TestCase):
         path = "validacao/VEICULO/" + id_veiculo
         ids = [upload(path,"CRLV", image=pdf_teste(10))["id"]]
         decidir(path, ids, 422)
-        ano = datetime.date.today().year
+        ano = int(sql("SELECT extract(year FROM now() AT TIME ZONE 'America/Sao_Paulo')"))
         for portas, ar, idade, cidade, status in [
             (3,True,1,"0000002",422), (4,False,1,"0000002",422), (4,True,1,"0000000",422),
             (4,True,9,"0000001",422), (4,True,12,"0000002",422), (4,True,11,"0000002",201),
