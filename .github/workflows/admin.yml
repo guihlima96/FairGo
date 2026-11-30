@@ -57,4 +57,8 @@ jobs:
           done
           python3 tests/test_driver_documentos.py
       - name: Ensaiar migração territorial em bancos descartáveis
-        run: python3 tests/test_migracao_territorial.py
+        run: |
+          for rodada in {1..20}; do
+            echo "Ensaio territorial $rodada/20"
+            python3 tests/test_migracao_territorial.py || exit 1
+          done

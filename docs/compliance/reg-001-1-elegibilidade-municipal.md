@@ -78,3 +78,7 @@ Para desfazer, interromper escrita no catálogo, exportar e conferir todas as ve
 ### Parecer Flyway
 
 Recomendamos ensaio separado: comparar os quatro scripts com uma base restaurada, criar baseline explícita após verificar equivalência, validar checksums e executar a próxima migração com usuário dedicado. Isso oferece ordem e histórico por banco. Baseline incorreta pode ocultar diferenças, e inicializadores simultâneos podem competir por DDL. O pom e a inicialização Spring permanecem na configuração vigente. [Baseline](https://documentation.red-gate.com/flyway/reference/commands/baseline) e [Validate](https://documentation.red-gate.com/flyway/reference/commands/validate).
+
+### REG-001.3.1 — Concorrência na publicação
+
+Duas inserções com períodos sobrepostos podem aguardar reciprocamente a verificação da exclusão GiST. O PostgreSQL pode abortar uma transação com 40P01. Se a concorrente já confirmou a versão conflitante, a repetição em nova transação encontra 23P01. O futuro serviço de publicação deverá distinguir conflito definitivo de deadlock, repetir a transação inteira de forma limitada após rollback e conferir o resultado antes de informar o publicador. O ensaio valida a versão efetivamente persistida em cada rodada.
