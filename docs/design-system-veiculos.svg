@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="290" viewBox="0 0 740 290" role="img" aria-labelledby="title">
+<title id="title">Comparação ilustrativa da lista de veículos antes e depois</title>
+<rect width="740" height="290" fill="#101A2C"/><g font-family="Roboto,Arial,sans-serif" fill="#fff">
+<text x="24" y="36" font-size="22">Antes · PR #37</text><text x="390" y="36" font-size="22">Depois · UI-001.1</text>
+<text x="40" y="85" font-size="18">ABC1D23</text><text x="40" y="108" fill="#B9C6DA">PENDENTE</text><text x="320" y="98">›</text>
+<rect x="390" y="54" width="330" height="156" rx="14" fill="#14233E"/>
+<path d="M410 80l3-8h13l4 8v8h-3v-3h-14v3h-3z" fill="#679BFF"/>
+<text x="442" y="88" font-size="23" font-weight="bold">ABC1D23</text><text x="688" y="86">›</text>
+<text x="406" y="119">Situação cadastral: PENDENTE</text><text x="406" y="147">2020 · 4 portas · Com ar-condicionado</text>
+<text x="406" y="169">Município (IBGE): 3549904</text><text x="406" y="191">CRLV ainda não anexado</text>
+<rect x="24" y="132" width="328" height="50" rx="14" fill="#1854DF"/><rect x="390" y="223" width="330" height="50" rx="14" fill="#1854DF"/>
+<text x="188" y="162" text-anchor="middle">Adicionar veículo</text><text x="555" y="253" text-anchor="middle">Adicionar veículo</text>
+</g></svg>

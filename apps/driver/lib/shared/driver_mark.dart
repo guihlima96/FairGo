@@ -39,7 +39,7 @@ class _MarkPainter extends CustomPainter {
       ..lineTo(55, 50)
       ..lineTo(37, 50)
       ..close();
-    canvas.drawPath(bar, Paint()..color = const Color(0xff679bff));
+    canvas.drawPath(bar, Paint()..color = accentBlue);
   }
 
   @override

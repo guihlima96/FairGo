@@ -1,3 +1,4 @@
+import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/features/vehicles/vehicle.dart';
 import 'package:fairgo_driver/features/vehicles/vehicles_page.dart';
@@ -99,6 +100,47 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+  testWidgets('formulário rola acima do teclado em paisagem', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(740, 360);
+    addTearDown(t.view.reset);
+    final api = VehiclesApi()
+      ..saved = Vehicle(id, 'ABC1D23', 'PENDENTE', null, null);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: driverTheme,
+        home: VehiclesPage(
+          api: api,
+          token: 'fixture',
+          back: () {},
+          expired: () async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('ABC1D23'));
+    await t.pumpAndSettle();
+    final year = find.widgetWithText(TextField, 'Ano de fabricação');
+    await t.ensureVisible(year);
+    await t.showKeyboard(year);
+    t.view.viewInsets = const FakeViewPadding(bottom: 140);
+    await t.pumpAndSettle();
+    final save = find.text('Salvar dados técnicos');
+    for (var i = 0; i < 20 && save.hitTestable().evaluate().isEmpty; i++) {
+      await t.drag(find.byType(ListView), const Offset(0, -100));
+      await t.pumpAndSettle();
+    }
+    expect(save.hitTestable(), findsOneWidget);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    final mensagem = find.text('Confira o ano de fabricação.');
+    for (var i = 0; i < 20 && mensagem.hitTestable().evaluate().isEmpty; i++) {
+      await t.drag(find.byType(ListView), const Offset(0, -100));
+      await t.pumpAndSettle();
+    }
+    expect(mensagem.hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
   testWidgets('401 durante cadastro encerra a área', (t) async {
     final api = VehiclesApi()..expired = true;
     var expired = false;
