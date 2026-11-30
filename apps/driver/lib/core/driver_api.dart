@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'api_config.dart';
+import '../features/vehicles/vehicle.dart';
 
 class DriverFailure implements Exception {
   const DriverFailure(this.message, [this.status]);
@@ -37,14 +38,32 @@ class DriverApi {
     int? expected,
     bool readJson = false,
     String? token,
-    Map<String, String>? body,
+    Map<String, Object>? body,
+  }) async {
+    return await _exchange(
+      method,
+      path,
+      expected: expected,
+      readJson: readJson,
+      token: token,
+      body: body,
+    ) as Map<String, dynamic>;
+  }
+
+  Future<Object> _exchange(
+    String method,
+    String path, {
+    int? expected,
+    bool readJson = false,
+    String? token,
+    Map<String, Object>? body,
   }) async {
     final base = config.base;
     if (base == null) {
       throw const DriverFailure('Configure a conexão com o FairGo.');
     }
     final client = HttpClient();
-    Future<Map<String, dynamic>> send() async {
+    Future<Object> send() async {
       final request = await client.openUrl(method, base.resolve(path));
       request.followRedirects = false;
       if (token != null) {
@@ -57,12 +76,26 @@ class DriverApi {
       final response = await request.close();
       if (expected != null) {
         if (response.statusCode == expected) {
-          if (!readJson) return {};
+          if (!readJson) return <String, dynamic>{};
           final value = jsonDecode(await utf8.decoder.bind(response).join());
+          if (value is List && path == "veiculos" && method == "GET") {
+            return value;
+          }
           if (value is Map<String, dynamic>) return value;
           throw const FormatException();
         }
         final status = response.statusCode;
+        if (path.startsWith('veiculos')) {
+          throw DriverFailure(switch (status) {
+            400 => 'Revise os dados do veículo.',
+            401 => 'Sessão encerrada. Entre novamente.',
+            404 => 'Veículo indisponível.',
+            409 => 'Não foi possível cadastrar esta placa.',
+            422 => 'Cadastro indisponível para esta conta.',
+            429 => 'Limite atingido. Aguarde.',
+            _ => 'Não foi possível confirmar o resultado.',
+          }, status);
+        }
         throw DriverFailure(switch (status) {
           400 => 'Dados inválidos, vencidos ou já utilizados.',
           401 => 'Sessão encerrada. Entre novamente.',
@@ -100,7 +133,7 @@ class DriverApi {
       }
       switch (response.statusCode) {
         case 204:
-          return {};
+          return <String, dynamic>{};
         case 200:
           return jsonDecode(await utf8.decoder.bind(response).join())
               as Map<String, dynamic>;
@@ -138,6 +171,50 @@ class DriverApi {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<List<Vehicle>> vehicles(String token) async {
+    final result = await _exchange(
+      'GET',
+      'veiculos',
+      token: token,
+      expected: 200,
+      readJson: true,
+    ) as List;
+    return [
+      for (final item in result) Vehicle.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<String> createVehicle(String token, String plate) async {
+    final result = await _request(
+      'POST',
+      'veiculos',
+      expected: 201,
+      readJson: true,
+      token: token,
+      body: {'placa': Vehicle.normalize(plate)},
+    );
+    return Vehicle.checkedId(result['id']);
+  }
+
+  Future<Vehicle> vehicle(String token, String id) async => Vehicle.fromJson(
+    await _request(
+      'GET',
+      'veiculos/${Vehicle.checkedId(id)}',
+      expected: 200,
+      readJson: true,
+      token: token,
+    ),
+  );
+  Future<void> saveVehicle(String token, String id, VehicleData data) async {
+    await _request(
+      'PUT',
+      'veiculos/${Vehicle.checkedId(id)}/dados',
+      expected: 204,
+      token: token,
+      body: data.toJson(),
+    );
   }
 
   Future<String> cadastrar(Map<String, String> dados) async {

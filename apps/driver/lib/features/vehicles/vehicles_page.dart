@@ -1,0 +1,283 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/driver_api.dart';
+import '../../shared/input_mask.dart';
+import 'vehicle.dart';
+
+enum _View { list, create, detail }
+
+class VehiclesPage extends StatefulWidget {
+  const VehiclesPage({
+    super.key,
+    required this.api,
+    required this.token,
+    required this.back,
+    required this.expired,
+  });
+  final DriverApi api;
+  final String token;
+  final VoidCallback back;
+  final Future<void> Function() expired;
+  @override
+  State<VehiclesPage> createState() => _VehiclesState();
+}
+
+class _VehiclesState extends State<VehiclesPage> {
+  final plate = TextEditingController(),
+      year = TextEditingController(),
+      doors = TextEditingController(),
+      city = TextEditingController();
+  List<Vehicle>? items;
+  Vehicle? selected;
+  bool? air;
+  String? notice;
+  bool busy = false;
+  _View view = _View.list;
+  @override
+  void initState() {
+    super.initState();
+    run(list);
+  }
+
+  Future<void> run(Future<void> Function() operation) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      notice = null;
+    });
+    try {
+      await operation();
+    } on DriverFailure catch (e) {
+      if (mounted && e.status == 401) {
+        await widget.expired();
+      } else {
+        notice = e.message;
+      }
+    } catch (_) {
+      notice = 'Resposta indisponível. Atualize a consulta.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> list() async {
+    view = _View.list;
+    items = null;
+    selected = null;
+    items = await widget.api.vehicles(widget.token);
+  }
+
+  Future<void> detail(String id) async {
+    final v = await widget.api.vehicle(widget.token, id);
+    if (!mounted) return;
+    selected = v;
+    year.text = v.data?.year.toString() ?? '';
+    doors.text = v.data?.doors.toString() ?? '';
+    air = v.data?.air;
+    city.text = v.data?.city ?? '';
+    view = _View.detail;
+  }
+
+  Future<void> create() async {
+    if (!Vehicle.validPlate(plate.text)) {
+      notice = 'Informe uma placa tradicional ou Mercosul válida.';
+      return;
+    }
+    final requested = Vehicle.normalize(plate.text);
+    late String id;
+    try {
+      id = await widget.api.createVehicle(widget.token, requested);
+    } catch (e) {
+      if (e is DriverFailure && [400, 401, 409, 422, 429].contains(e.status)) {
+        rethrow;
+      }
+      if (!mounted) return;
+      await list();
+      if (!mounted) return;
+      for (final v in items!) {
+        if (v.plate == requested) {
+          await detail(v.id);
+          notice = 'Placa localizada no seu cadastro.';
+          return;
+        }
+      }
+      notice = 'Criação sem confirmação. A placa ainda não aparece na lista.';
+      return;
+    }
+    if (!mounted) return;
+    view = _View.list;
+    items = null;
+    await detail(id);
+  }
+
+  Future<void> save() async {
+    notice = VehicleData.validate(
+      year.text,
+      doors.text,
+      city.text,
+      DateTime.now().year,
+    );
+    if (notice != null) return;
+    if (air == null) {
+      notice = 'Informe se há ar-condicionado.';
+      return;
+    }
+    final id = selected!.id;
+    try {
+      await widget.api.saveVehicle(
+        widget.token,
+        id,
+        VehicleData(
+          int.parse(year.text),
+          int.parse(doors.text),
+          air!,
+          city.text,
+        ),
+      );
+      if (!mounted) return;
+      view = _View.list;
+      items = null;
+      await detail(id);
+      notice = 'Dados atualizados.';
+    } on DriverFailure catch (error) {
+      if (error.status != null && error.status! < 500) rethrow;
+      if (!mounted) return;
+      view = _View.list;
+      items = null;
+      await detail(id);
+      notice = 'Gravação sem confirmação. Confira os dados consultados antes de salvar novamente.';
+    }
+  }
+
+  void back() {
+    if (busy) return;
+    if (view == _View.list) {
+      widget.back();
+    } else {
+      run(list);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [plate, year, doors, city]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget number(String label, TextEditingController c, int max) => TextField(
+    controller: c,
+    enabled: !busy,
+    keyboardType: TextInputType.number,
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(max),
+    ],
+    decoration: InputDecoration(labelText: label),
+  );
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) back();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Meus veículos'),
+        leading: IconButton(
+          tooltip: 'Voltar',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: busy ? null : back,
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (view == _View.list) ...[
+              if (items?.isEmpty == true)
+                const Text('Nenhum veículo cadastrado.'),
+              for (final v in items ?? <Vehicle>[])
+                ListTile(
+                  title: Text(v.plate),
+                  subtitle: Text(v.status),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: busy ? null : () => run(() => detail(v.id)),
+                ),
+              if (items != null)
+                FilledButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          view = _View.create;
+                          plate.clear();
+                          notice = null;
+                        }),
+                  child: const Text('Adicionar veículo'),
+                ),
+              TextButton(
+                onPressed: busy ? null : () => run(list),
+                child: const Text('Atualizar lista'),
+              ),
+            ] else if (view == _View.create) ...[
+              TextField(
+                controller: plate,
+                enabled: !busy,
+                autocorrect: false,
+                enableSuggestions: false,
+                inputFormatters: [DigitMask('###-####', plate: true)],
+                decoration: const InputDecoration(
+                  labelText: 'Placa',
+                  hintText: 'ABC-1234 ou ABC-1D23',
+                ),
+              ),
+              FilledButton(
+                onPressed: busy ? null : () => run(create),
+                child: const Text('Cadastrar placa'),
+              ),
+            ] else ...[
+              Text(
+                selected!.plate,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text('Situação cadastral: ${selected!.status}'),
+              Text(
+                selected!.crlv == null
+                    ? 'CRLV ainda não anexado'
+                    : 'CRLV anexado',
+              ),
+              if (selected!.data == null)
+                const Text('Dados técnicos ainda não informados.'),
+              number('Ano de fabricação', year, 4),
+              number('Quantidade de portas', doors, 2),
+              number('Código do município (7 dígitos)', city, 7),
+              DropdownButtonFormField<bool>(
+                key: ValueKey((selected!.id, selected!.data?.air)),
+                initialValue: air,
+                decoration: const InputDecoration(labelText: 'Ar-condicionado'),
+                items: const [
+                  DropdownMenuItem(value: true, child: Text('Sim')),
+                  DropdownMenuItem(value: false, child: Text('Não')),
+                ],
+                onChanged: busy ? null : (v) => setState(() => air = v),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Critérios comerciais: ao menos quatro portas e ar-condicionado. A aprovação depende da análise administrativa.',
+              ),
+              FilledButton(
+                onPressed: busy ? null : () => run(save),
+                child: const Text('Salvar dados técnicos'),
+              ),
+            ],
+            if (busy) const LinearProgressIndicator(),
+            if (notice != null)
+              Semantics(liveRegion: true, child: Text(notice!)),
+          ],
+        ),
+      ),
+    ),
+  );
+}

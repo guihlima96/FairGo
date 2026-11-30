@@ -43,3 +43,6 @@ DA-01: cadastro Flutter homologado no S10e pelo responsável. DA-02: jornada de 
 ## Homologação física das PRs #30 e #31
 
 O responsável confirmou no Samsung Galaxy S10e os fluxos de cadastro, login, verificação de e-mail e recuperação de acesso da PR #30. Para a PR #31, confirmou 19/19 testes aprovados, sendo 10/10 de criação de conta, 6/6 de recuperação de acesso e 3/3 de compatibilidade e regressão. Este resultado atualiza o registro de teste físico acima. A [homologação interna](../../apps/driver/README.md#resultado-da-homologação-física-das-prs-30-e-31) cobre os cenários informados. A exposição pública depende das pendências operacionais, de segurança e de conformidade.
+
+### DA-01 — cadastro veicular Flutter
+Consulta, criação de placa e edição de dados técnicos disponíveis para homologação interna. Validar o fluxo no Galaxy S10e. Anexar CRLV pelo aplicativo e homologar o fluxo documental completo permanecem pendentes. O município é informado por código; a política territorial continua dependente de ativação separada.
