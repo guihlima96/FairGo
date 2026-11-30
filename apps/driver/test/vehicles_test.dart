@@ -126,7 +126,11 @@ void main() {
     t.view.viewInsets = const FakeViewPadding(bottom: 140);
     await t.pumpAndSettle();
     final save = find.text('Salvar dados técnicos');
-    await t.ensureVisible(save);
+    await t.scrollUntilVisible(
+      save,
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(save);
     await t.pumpAndSettle();
     expect(find.text('Confira o ano de fabricação.'), findsOneWidget);
