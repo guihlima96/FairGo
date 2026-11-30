@@ -21,8 +21,6 @@ void main() {
   testWidgets('cartão anuncia ação e mostra os dados com texto ampliado', (
     t,
   ) async {
-    final semantics = t.ensureSemantics();
-    addTearDown(semantics.dispose);
     await t.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => t.binding.setSurfaceSize(null));
     var opened = false;
