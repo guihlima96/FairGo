@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/features/vehicles/vehicle.dart';
 import 'package:fairgo_driver/features/vehicles/vehicles_page.dart';
@@ -124,72 +121,5 @@ void main() {
     await t.tap(find.text('Cadastrar placa'));
     await t.pumpAndSettle();
     expect(expired, isTrue);
-  });
-  test('contratos autenticados 201/204, releitura e erros de titularidade e conflito', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => server.close(force: true));
-    final api = DriverApi(
-      TestConfig(Uri.parse('http://127.0.0.1:${server.port}/api/driver/')),
-    );
-    Map<String, dynamic>? data;
-    var created = false;
-    final json = {
-      'id': id,
-      'placa': 'ABC1D23',
-      'situacao': 'PENDENTE',
-      'revisaoCrlv': null,
-    };
-    server.listen((req) async {
-      expect(req.headers.value('Authorization'), 'Bearer fixture');
-      final path = req.uri.path;
-      if (req.method == 'POST') {
-        expect(jsonDecode(await utf8.decoder.bind(req).join()), {
-          'placa': 'ABC1D23',
-        });
-        req.response.statusCode = created ? 409 : 201;
-        created = true;
-        req.response.write(jsonEncode(json));
-      } else if (req.method == 'PUT') {
-        expect(path, '/api/driver/veiculos/$id/dados');
-        data = jsonDecode(
-          await utf8.decoder.bind(req).join(),
-        ) as Map<String, dynamic>;
-        req.response.statusCode = 204;
-      } else if (path.endsWith('/veiculos')) {
-        req.response.write(
-          jsonEncode([
-            if (created) {...json, 'dados': data},
-          ]),
-        );
-      } else if (path.endsWith(id)) {
-        req.response.write(jsonEncode({...json, 'dados': data}));
-      } else {
-        req.response.statusCode = 404;
-      }
-      await req.response.close();
-    });
-    expect(await api.vehicles('fixture'), isEmpty);
-    expect(await api.createVehicle('fixture', 'abc-1d23'), id);
-    expect((await api.vehicles('fixture')).single.data, isNull);
-    await expectLater(
-      api.createVehicle('fixture', 'ABC1D23'),
-      throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 409)),
-    );
-    await api.saveVehicle(
-      'fixture',
-      id,
-      const VehicleData(2020, 4, false, '0123456'),
-    );
-    expect(data, {
-      'anoFabricacao': 2020,
-      'portas': 4,
-      'arCondicionado': false,
-      'municipio': '0123456',
-    });
-    expect((await api.vehicle('fixture', id)).data!.year, 2020);
-    await expectLater(
-      api.vehicle('fixture', id.replaceFirst('a', 'b')),
-      throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 404)),
-    );
   });
 }

@@ -146,119 +146,123 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => viewingVehicles && grant != null
-      ? VehiclesPage(
-          api: widget.api,
-          token: grant!.token,
-          back: () => setState(() => viewingVehicles = false),
-          expired: () => run(forget),
-        )
-      : PopScope(
-          canPop: !busy,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(name == null ? 'Entrar' : 'Minha conta'),
-              leading: IconButton(
-                tooltip: 'Voltar',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: busy ? null : () => Navigator.pop(context),
+  Widget build(BuildContext context) {
+    if (viewingVehicles && grant != null) {
+      return VehiclesPage(
+        api: widget.api,
+        token: grant!.token,
+        back: () => setState(() => viewingVehicles = false),
+        expired: () => run(forget),
+      );
+    }
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(name == null ? 'Entrar' : 'Minha conta'),
+          leading: IconButton(
+            tooltip: 'Voltar',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: busy ? null : () => Navigator.pop(context),
+          ),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Center(child: DriverMark()),
+              const SizedBox(height: 16),
+              Text(
+                'FairGo Driver',
+                style: Theme.of(context).textTheme.displaySmall,
               ),
-            ),
-            body: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const Center(child: DriverMark()),
-                  const SizedBox(height: 16),
-                  Text(
-                    'FairGo Driver',
-                    style: Theme.of(context).textTheme.displaySmall,
+              const SizedBox(height: 24),
+              if (name == null) ...[
+                TextField(
+                  controller: id,
+                  enabled: !busy,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Número de cadastro ou e-mail',
                   ),
-                  const SizedBox(height: 24),
-                  if (name == null) ...[
-                    TextField(
-                      controller: id,
-                      enabled: !busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Número de cadastro ou e-mail',
-                      ),
-                    ),
-                    SensitiveField(
-                      label: 'Senha',
-                      controller: password,
-                      enabled: !busy,
-                      onSubmitted: (_) => login(),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: busy ? null : login,
-                      child: const Text('Entrar'),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              password.clear();
-                              final reset = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => RecoveryPage(api: widget.api),
-                                ),
-                              );
-                              if (reset == true && mounted) {
-                                await run(() async {
-                                  final saved = await widget.store.read();
-                                  if (saved != null) {
-                                    try {
-                                      await widget.api.perfil(saved.token);
-                                    } on DriverFailure {
-                                      await forget();
-                                    }
-                                  }
-                                  notice = 'Senha redefinida. Entre com a nova senha.';
-                                });
+                ),
+                SensitiveField(
+                  label: 'Senha',
+                  controller: password,
+                  enabled: !busy,
+                  onSubmitted: (_) => login(),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: busy ? null : login,
+                  child: const Text('Entrar'),
+                ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          password.clear();
+                          final reset = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RecoveryPage(api: widget.api),
+                            ),
+                          );
+                          if (reset == true && mounted) {
+                            await run(() async {
+                              final saved = await widget.store.read();
+                              if (saved != null) {
+                                try {
+                                  await widget.api.perfil(saved.token);
+                                } on DriverFailure {
+                                  await forget();
+                                }
                               }
-                            },
-                      child: const Text('Esqueci minha senha'),
-                    ),
-                  ] else ...[
-                    Text(name!, style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 24),
-                    if (verified)
-                      const Text('E-mail verificado')
-                    else
-                      VerificationPanel(
-                        api: widget.api,
-                        token: grant!.token,
-                        refresh: () async {
-                          final saved = grant;
-                          if (saved == null) return;
-                          final current = await widget.api.perfil(saved.token);
-                          if (mounted && grant == saved) {
-                            setState(() => verified = current.verificado);
+                              notice =
+                                  'Senha redefinida. Entre com a nova senha.';
+                            });
                           }
                         },
-                        expired: () => run(forget),
-                      ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(() => viewingVehicles = true),
-                      child: const Text("Meus veículos"),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy ? null : logout,
-                      child: const Text('Sair'),
-                    ),
-                  ],
-                  if (busy) const LinearProgressIndicator(),
-                  if (notice != null)
-                    Semantics(liveRegion: true, child: Text(notice!)),
-                ],
-              ),
-            ),
+                  child: const Text('Esqueci minha senha'),
+                ),
+              ] else ...[
+                Text(name!, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 24),
+                if (verified)
+                  const Text('E-mail verificado')
+                else
+                  VerificationPanel(
+                    api: widget.api,
+                    token: grant!.token,
+                    refresh: () async {
+                      final saved = grant;
+                      if (saved == null) return;
+                      final current = await widget.api.perfil(saved.token);
+                      if (mounted && grant == saved) {
+                        setState(() => verified = current.verificado);
+                      }
+                    },
+                    expired: () => run(forget),
+                  ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => viewingVehicles = true),
+                  child: const Text("Meus veículos"),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : logout,
+                  child: const Text('Sair'),
+                ),
+              ],
+              if (busy) const LinearProgressIndicator(),
+              if (notice != null)
+                Semantics(liveRegion: true, child: Text(notice!)),
+            ],
           ),
-        );
+        ),
+      ),
+    );
+  }
 }
