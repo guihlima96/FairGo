@@ -46,3 +46,7 @@ O responsável confirmou no Samsung Galaxy S10e os fluxos de cadastro, login, ve
 
 ### DA-01 — cadastro veicular Flutter
 Consulta, criação de placa e edição de dados técnicos disponíveis para homologação interna. Validar o fluxo no Galaxy S10e. Anexar CRLV pelo aplicativo e homologar o fluxo documental completo permanecem pendentes. O município é informado por código; a política territorial continua dependente de ativação separada.
+
+PR #37 — homologação física do Galaxy S10e informada pelo responsável: 28 de 30 testes aprovados. Pendentes a validação efetiva de expiração ou revogação da sessão e a adequação visual ao layout proposto.
+
+DOC-001.1 — Antes de integrar a extração, homologar amostras autorizadas representativas, proteção de dados nos campos livres, sandbox do trabalhador e confirmação do motorista. A extração sintética é independente da aprovação administrativa.
