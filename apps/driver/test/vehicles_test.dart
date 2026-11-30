@@ -133,7 +133,12 @@ void main() {
     expect(save.hitTestable(), findsOneWidget);
     await t.tap(save);
     await t.pumpAndSettle();
-    expect(find.text('Confira o ano de fabricação.'), findsOneWidget);
+    final mensagem = find.text('Confira o ano de fabricação.');
+    for (var i = 0; i < 20 && mensagem.hitTestable().evaluate().isEmpty; i++) {
+      await t.drag(find.byType(ListView), const Offset(0, -100));
+      await t.pumpAndSettle();
+    }
+    expect(mensagem.hitTestable(), findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets('401 durante cadastro encerra a área', (t) async {
