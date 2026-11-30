@@ -124,16 +124,30 @@ class _VehiclesState extends State<VehiclesPage> {
       return;
     }
     final id = selected!.id;
-    await widget.api.saveVehicle(
-      widget.token,
-      id,
-      VehicleData(int.parse(year.text), int.parse(doors.text), air!, city.text),
-    );
-    if (!mounted) return;
-    view = _View.list;
-    items = null;
-    await detail(id);
-    notice = 'Dados atualizados.';
+    try {
+      await widget.api.saveVehicle(
+        widget.token,
+        id,
+        VehicleData(
+          int.parse(year.text),
+          int.parse(doors.text),
+          air!,
+          city.text,
+        ),
+      );
+      if (!mounted) return;
+      view = _View.list;
+      items = null;
+      await detail(id);
+      notice = 'Dados atualizados.';
+    } on DriverFailure catch (error) {
+      if (error.status != null && error.status! < 500) rethrow;
+      if (!mounted) return;
+      view = _View.list;
+      items = null;
+      await detail(id);
+      notice = 'Gravação sem confirmação. Confira os dados consultados antes de salvar novamente.';
+    }
   }
 
   void back() {

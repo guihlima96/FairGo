@@ -61,7 +61,8 @@ void main() {
   });
   for (final size in [const Size(360, 740), const Size(740, 360)]) {
     testWidgets('cadastro incompleto e criação incerta em $size', (t) async {
-      await t.view.resetPhysicalSizeAfterTest(t, size);
+      await t.binding.setSurfaceSize(size);
+      addTearDown(() => t.binding.setSurfaceSize(null));
       final api = VehiclesApi()..uncertain = true;
       await t.pumpWidget(
         MaterialApp(
@@ -84,7 +85,14 @@ void main() {
       expect(find.text('Nenhum veículo cadastrado.'), findsOneWidget);
       await tap('Adicionar veículo');
       await t.enterText(find.byType(TextField), 'abc1d23');
-      await tap('Cadastrar placa');
+      final create = t
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Cadastrar placa'),
+          )
+          .onPressed!;
+      create();
+      create();
+      await t.pumpAndSettle();
       expect(api.posts, 1);
       expect(find.text('CRLV ainda não anexado'), findsOneWidget);
       await t.tap(find.byTooltip('Voltar'));
@@ -184,14 +192,4 @@ void main() {
       throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 404)),
     );
   });
-}
-
-extension on TestFlutterView {
-  Future<void> resetPhysicalSizeAfterTest(
-    WidgetTester tester,
-    Size size,
-  ) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-  }
 }
