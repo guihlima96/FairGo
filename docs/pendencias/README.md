@@ -1,44 +1,42 @@
 # Pendências do FairGo
 
-Índice atualizado em 25/11/2026 até a integração da PR #19 em `9efa32b`. Use os IDs para referenciar os itens em futuras PRs. Ao concluir um item, registre o resultado e o link da PR ou da decisão. A [especificação mestre](../../FAIRGO_SPEC.md) é a referência para regras aprovadas.
+Índice atualizado em 01/12/2026 até a integração da PR #41 em `0b8465c`. Use os IDs para referenciar os itens em futuras PRs. Ao concluir um item, registre o resultado e o link da PR ou da decisão. A [especificação mestre](../../FAIRGO_SPEC.md) é a referência para regras aprovadas.
 
 | Área | Registro |
 |---|---|
 | Driver e Admin | [Cadastro, autenticação e análise de documentos](driver-admin.md) |
 | Operação e segurança | [Exposição pública, manutenção e privacidade](operacao-seguranca.md) |
 | Produto e arquitetura | [Decisões para corridas, tarifas e evolução dos módulos](produto-arquitetura.md) |
+| Auditoria e planejamento corretivo | [Consolidação AUD-001.0 e matriz de rastreabilidade](../auditoria/README.md) |
 
-## Estado das PRs revisadas
+## Estado das PRs revisadas (#1 a #41)
 
-| PRs | Situação após a integração da PR #19 |
+| PRs | Situação após a integração da PR #41 (`0b8465c`) |
 |---|---|
-| [#1](https://github.com/guihlima96/FairGo/pull/1) e [#2](https://github.com/guihlima96/FairGo/pull/2) | Integradas. A validação do backend iniciada na #2 foi coberta pelas suítes das PRs posteriores. |
-| [#3](https://github.com/guihlima96/FairGo/pull/3), [#4](https://github.com/guihlima96/FairGo/pull/4) e [#5](https://github.com/guihlima96/FairGo/pull/5) | Integradas. Conferência manual, histórico, CI e fila do Admin entregues. Dependências externas e operação estão nos registros temáticos. |
-| [#6](https://github.com/guihlima96/FairGo/pull/6), [#7](https://github.com/guihlima96/FairGo/pull/7) e [#8](https://github.com/guihlima96/FairGo/pull/8) | Integradas. Planejamento do Driver, conferência manual com PDF, autocadastro, login e parte da recuperação entregues. |
-| [#9](https://github.com/guihlima96/FairGo/pull/9) | Integrada à main. Veículos e documentos do Driver seguem para análise na fila do Admin. Os itens de exposição pública seguem acompanhados neste registro. |
-| #10 e #11 | Integradas. Registro de pendências e consulta de pré-elegibilidade entregues. Comunicação específica de rejeições, verificação real e escolha futura do veículo continuam em DA-02, DA-04 e PA-08. |
-| #12 e #13 | Integradas. Diagnóstico arquitetural e primeira extração de componentes de cadastro. |
-| [#14](https://github.com/guihlima96/FairGo/pull/14) | Integrada. Desafios de contato preparados. Provedores, entrega real e ativação da política de aprovação seguem em DA-02. |
-| [#15](https://github.com/guihlima96/FairGo/pull/15) | Integrada. Conferência visual administrativa vinculada ao nome e às revisões de CNH e foto. Divergências e critérios de aprovação seguem em DA-02. |
-| [#16](https://github.com/guihlima96/FairGo/pull/16) | Integrada. Planejamento da entrega de SMS e e-mail. Seleção e contratação dos provedores seguem em DA-02 e DA-03. |
-| [#17](https://github.com/guihlima96/FairGo/pull/17) | Integrada. Emissão interna e consumo de token de recuperação vinculado ao e-mail verificado, com revogação de sessões. Entrega real pendente em DA-03. |
-| [#18](https://github.com/guihlima96/FairGo/pull/18) | Integrada. Reservas de tentativas de login e métricas agregadas. Calibração das cotas, contenção e validação do proxy seguem em OS-06. |
-| [#19](https://github.com/guihlima96/FairGo/pull/19) | Integrada. ARQ-802 concluída. Processamento e cifra documental isolados no monólito. OS-01 a OS-05 e DA-05 continuam acompanhados. |
+| [#1](https://github.com/guihlima96/FairGo/pull/1) e [#2](https://github.com/guihlima96/FairGo/pull/2) | Integradas. A validação do backend iniciada na #2 foi coberta pelas suítes das PRs posteriores. Higiene residual da raiz registrada em `INC-06`. |
+| [#3](https://github.com/guihlima96/FairGo/pull/3), [#4](https://github.com/guihlima96/FairGo/pull/4) e [#5](https://github.com/guihlima96/FairGo/pull/5) | Integradas. Conferência manual, histórico, CI e fila do Admin entregues. Endurecimento de CSP e pinagem de Actions planejados em `VUL-03` e `VUL-05`. |
+| [#6](https://github.com/guihlima96/FairGo/pull/6), [#7](https://github.com/guihlima96/FairGo/pull/7) e [#8](https://github.com/guihlima96/FairGo/pull/8) | Integradas. Planejamento do Driver, conferência manual com PDF, autocadastro, login e parte da recuperação entregues. Contenção de concorrência PBKDF2 e unicidade de celular acompanhadas em `VUL-02` e `VUL-07`. |
+| [#9](https://github.com/guihlima96/FairGo/pull/9), [#10](https://github.com/guihlima96/FairGo/pull/10) e [#11](https://github.com/guihlima96/FairGo/pull/11) | Integradas. Veículos e documentos do Driver na fila Admin, registro de pendências e consulta de pré-elegibilidade entregues. Cotas manuais de upload e escolha futura de veículo seguem em `VUL-04`, `OS-01` e `PA-08`. |
+| [#12](https://github.com/guihlima96/FairGo/pull/12) e [#13](https://github.com/guihlima96/FairGo/pull/13) | Integradas. Diagnóstico arquitetural (`ARQ-800`) e extração de `ResultadoCadastro` e `Placa` (`ARQ-801`). |
+| [#14](https://github.com/guihlima96/FairGo/pull/14), [#15](https://github.com/guihlima96/FairGo/pull/15) e [#16](https://github.com/guihlima96/FairGo/pull/16) | Integradas. Desafios de contato, conferência visual auditada e planejamento de provedores. Cotas por origem em `ContatoDriver` e alinhamento de aprovação com `identidade_motorista_atual` constam em `VUL-01`, `INC-01` e `DA-02`. |
+| [#17](https://github.com/guihlima96/FairGo/pull/17) e [#18](https://github.com/guihlima96/FairGo/pull/18) | Integradas. Emissão interna e consumo de token de recuperação com revogação de sessões, reservas compostas de login e métricas JMX. Precedência de `ObservacaoLogin` e calibração seguem em `REG-04` e `OS-06`. |
+| [#19](https://github.com/guihlima96/FairGo/pull/19) e [#20](https://github.com/guihlima96/FairGo/pull/20) | Integradas. Processamento e cifra documental isolados (`ARQ-802`) e catálogo diagnóstico `ARQ-803.0`. A proposta C (`ARQ-803.3`) permanece pendente (`GOV-05`). |
+| [#21](https://github.com/guihlima96/FairGo/pull/21), [#22](https://github.com/guihlima96/FairGo/pull/22) e [#23](https://github.com/guihlima96/FairGo/pull/23) | Integradas. Fila administrativa por prontidão, motivos públicos de rejeição e isolamento criptográfico de `ProvaCodigo` (`ARQ-803.1`). Ajuste do guia Admin registrado em `REG-03`. |
+| [#24](https://github.com/guihlima96/FairGo/pull/24) e [#25](https://github.com/guihlima96/FairGo/pull/25) | Integradas. Fundação Flutter/Android (ARM64, API 29) e login com sessão cifrada via `AndroidKeyStore`. Auto-recuperação do arquivo de sessão e cobertura de `SessionStore` constam em `VUL-06` e `TST-04`. |
+| [#26](https://github.com/guihlima96/FairGo/pull/26) e [#27](https://github.com/guihlima96/FairGo/pull/27) | Integradas. Infraestrutura modular de notificações com Brevo em homologação (`INT-001.1`) e matriz regulatória de São José dos Campos (`REG-001.0`). Tratamento de `Resultado.RECUSADO` e testes de configuração constam em `REG-01` e `TST-03`. |
+| [#28](https://github.com/guihlima96/FairGo/pull/28), [#29](https://github.com/guihlima96/FairGo/pull/29), [#30](https://github.com/guihlima96/FairGo/pull/30) e [#31](https://github.com/guihlima96/FairGo/pull/31) | Integradas. Autocadastro em quatro etapas, verificação de e-mail e recuperação no app, edição intermediária de CPF, visibilidade individual e bloqueio de espaços em novas senhas. Limpeza de código morto e paridade de validações em `REG-02`, `REG-05` e `INC-04`. |
+| [#32](https://github.com/guihlima96/FairGo/pull/32) | Integrada. Normalização compartilhada de e-mail no cadastro (`ARQ-803.2`) e estudo conceitual de identidade multi-aplicativo. |
+| [#33](https://github.com/guihlima96/FairGo/pull/33), [#34](https://github.com/guihlima96/FairGo/pull/34), [#35](https://github.com/guihlima96/FairGo/pull/35) e [#36](https://github.com/guihlima96/FairGo/pull/36) | Integradas. Diagnóstico `REG-001.1`, extração de `ElegibilidadeVeicular` (`REG-001.2`), catálogo municipal e políticas com vigência (`REG-001.3`) e ensaio concorrente determinístico após deadlock (`REG-001.3.1`). |
+| [#37](https://github.com/guihlima96/FairGo/pull/37) e [#39](https://github.com/guihlima96/FairGo/pull/39) | Integradas. Gerenciamento veicular no Flutter e Design System `UI-001.1` com `VehicleCard`. Modularização de telas/navegação planejada em `ACP-04`. |
+| [#38](https://github.com/guihlima96/FairGo/pull/38) e [#40](https://github.com/guihlima96/FairGo/pull/40) | Integradas. Protótipo interno de extração posicionada de CRLV-e (`DOC-001.1`) e fluxo assistido em homologação sintética (`DOC-001.2`). Desacoplamento de `ProcessoPdf`, eliminação da reextração duplicada e ciclo SAF Android planejados em `ACP-03`, `ACP-05`, `DUP-02`, `DUP-03` e `VUL-06`. |
+| [#41](https://github.com/guihlima96/FairGo/pull/41) | Integrada. Runtime do backend atualizado para Java 25 (`0b8465c`). Correção histórica documental consolidada na `AUD-001.0`; remoção de `.vscode/settings.json` e compatibilidade de ferramentas de teste acompanhadas em `GOV-01` e `GOV-02`. |
 
-As revisões anteriores já trataram a conversão de PDF antes da transação, os arquivos temporários do conversor, as revisões auditadas, o formato de `/me` e a repetição da suíte Driver. Os itens dos registros temáticos são trabalhos futuros ou decisões em aberto.
+As revisões anteriores trataram a conversão de PDF antes da transação, os arquivos temporários do conversor, as revisões auditadas, o formato de `/me` e a repetição da suíte Driver. A auditoria técnica acumulada até a PR #41 e os oito grupos de trabalho corretivo estão consolidados em [AUD-001.0](../auditoria/AUD-001.0.md).
 
-O [diagnóstico ARQ-803](../arquitetura.md#catálogo-e-diagnóstico-arq-803) registra o catálogo, os riscos e as propostas de extração aguardando autorização.
-
-## Fila administrativa após a ARQ-803.0
-
-A PR #20 consolidou o diagnóstico documental. A PR #21 propõe a classificação operacional de cadastros. Permanecem em DA-02 a política de contatos e em DA-05 a verificação de autenticidade. As propostas de extração da ARQ-803 continuam independentes desta entrega.
-
-## Atualização até a PR #31 — base 12b292c
-
-As PRs #20–23 consolidaram o diagnóstico, a fila administrativa, a comunicação pública de rejeições e a prova de códigos. As PRs #24 e #25 introduziram Flutter, login e sessão protegida. A #26 integrou Brevo em homologação. A #27 documentou conformidade municipal. As PRs #28–29 entregaram autocadastro, verificação de e-mail e recuperação no app. As PRs #30–31 revisaram a máscara, a visibilidade de campos e a política de novas senhas.
+## Evidências de CI, homologação física e bloqueios públicos (base `0b8465c`)
 
 | Tipo de evidência | Situação |
 |---|---|
-| CI na main após #31 | [Backend/Admin](https://github.com/guihlima96/FairGo/actions/runs/46162783105) e [Flutter/Android](https://github.com/guihlima96/FairGo/actions/runs/46162783022) aprovados em 12b292c. |
-| Galaxy S10e | Responsável confirmou cadastro, login, verificação de e-mail e recuperação na #30. Responsável confirmou a homologação física da #31 no mesmo aparelho com 19/19 aprovados, sendo criação de conta 10/10, recuperação de acesso 6/6 e compatibilidade e regressão 3/3. Resultado de homologação interna. [Registro Driver](../../apps/driver/README.md#resultado-da-homologação-física-das-prs-30-e-31). |
-| Exposição pública | SMS desativado, e-mail limitado à homologação. Permanecem revisão da política de senha e MFA, contingência para perda de contato, cotas e operação, pendências documentais OS-01–05 e DA-05, e avaliações da [frente Compliance](../compliance/README.md). |
+| CI na `main` após #41 | [Backend/Admin em Java 25](https://github.com/guihlima96/FairGo/actions/runs/46622796479) aprovado em `0b8465c`; [Flutter/Android](https://github.com/guihlima96/FairGo/actions/runs/46618332420) aprovado na base funcional `4995a4c`. |
+| Galaxy S10e e ensaios sintéticos | PRs #30 e #31 com homologação física concluída (**19/19** na #31). PR #37 com **29/30** aprovados após a #39 (expiração/revogação efetiva de sessão pendente). PR #38 com testes sintéticos aprovados e documentos reais não homologados. PR #39 com **30/30** testes físicos aprovados. PR #40 com homologação física suspensa, aguardando documentos sintéticos e confirmação dos resultados parciais (vedado o uso de documentos pessoais reais). |
+| Exposição pública | SMS desativado (`INT-001.2`) e e-mail restrito à lista de homologação. Permanecem bloqueadores os itens marcados como impedimento público na [matriz AUD-001.0](../auditoria/AUD-001.0.md#31-índice-rápido-dos-37-achados), revisão da política de senha e MFA, contingência para perda de contato, cotas e operação (`OS-01`–`OS-06`), autenticidade oficial (`DA-05`) e validações da [frente Compliance](../compliance/README.md). |
