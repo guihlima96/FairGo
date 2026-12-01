@@ -1,6 +1,8 @@
 package br.fairgo;
 
 import java.io.IOException;
+import br.fairgo.seguranca.DerivacaoLimitada;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import java.util.*;
@@ -22,9 +24,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration
 class SegurancaDriver {
     @Bean
-    PasswordEncoder senhasDriver() {
-        return new Pbkdf2PasswordEncoder("", 16, 600000,
-                Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
+    PasswordEncoder senhasDriver(@Value("${fairgo.pbkdf2.concorrencia:2}") int limite) {
+        return new DerivacaoLimitada(new Pbkdf2PasswordEncoder("", 16, 600000,
+                Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256), limite);
     }
 
     @Bean

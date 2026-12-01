@@ -119,7 +119,12 @@ class Driver(unittest.TestCase):
         salt = secrets.token_bytes(16)
         digest = hashlib.pbkdf2_hmac("sha256", legada.encode(), salt, 600000)
         sql(f"UPDATE contas_driver SET senha_hash='{(salt + digest).hex()}' WHERE usuario_id='{titular}'")
-        self.login(titular, legada)
+        sessao = self.login(titular, legada)
+        if os.environ.get("FAIRGO_TEST_BACKEND_LOG"):
+            with open(os.environ["FAIRGO_TEST_BACKEND_LOG"], encoding="utf-8") as arquivo:
+                log = arquivo.read()
+            self.assertFalse(any(valor in log for valor in (legada.strip(), (salt + digest).hex(), sessao)),
+                             "Credencial presente no log")
 
     def test_email_de_cadastro_admin_e_driver(self):
         admin = secrets.token_hex(32)
