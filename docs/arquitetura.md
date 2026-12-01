@@ -2,7 +2,7 @@
 
 ## Decisão e escopo
 
-O FairGo evolui como um **monólito modular**. Admin, Driver e Passenger são frentes do produto. A base após a PR #19 (`9efa32b`) tem um backend Java 25 com Spring Boot 3.5.7, um artefato Maven e um banco PostgreSQL. Os fluxos da aplicação ficam em `br.fairgo`; o núcleo documental ocupa o subpacote `br.fairgo.documentos`. Os limites descritos abaixo orientam mudanças incrementais dentro dessa aplicação.
+O FairGo evolui como um **monólito modular**. Admin, Driver e Passenger são frentes do produto. A base após a PR #19 (`9efa32b`) tinha um backend Java 17 com Spring Boot 3.5.7, um artefato Maven e um banco PostgreSQL; na PR #41 (`0b8465c`), o runtime do backend foi atualizado para Java 25. Os fluxos da aplicação ficam em `br.fairgo`; o núcleo documental ocupa o subpacote `br.fairgo.documentos`. Os limites descritos abaixo orientam mudanças incrementais dentro dessa aplicação.
 
 | Frente | Implementação na base de referência | Evolução prevista |
 |---|---|---|
@@ -196,3 +196,32 @@ O subprocesso herda permissões do sistema operacional. Antes de uso público, e
 ## DOC-001.2 — CRLV-e em homologação interna
 
 A funcionalidade permanece desativada por padrão e sinaliza disponibilidade nas consultas de veículos por `X-FairGo-Crlv-Assistido`, ocultando o seletor no Flutter quando inativa sem afetar o cadastro manual. Quando habilitada em loopback, o seletor SAF entrega os bytes em memória via `MethodChannel` e o `DriverApi` aplica prazo documental próprio (45 segundos, separado dos 20 segundos das APIs convencionais, contemplando transmissão, reextração, sanitização visual e persistência sem repetir uploads automaticamente, preservados os limites de 15 segundos por subprocesso e a reconciliação após falha incerta). A prévia emite uma prova HMAC vinculada ao titular e ao conteúdo com chave efêmera por processo. Na confirmação assistida (`PUT /api/driver/veiculos/{id}/crlv` com `X-FairGo-Analise` e `X-FairGo-Revisao`), o backend confere a titularidade do veículo antes de validar a prova e de reextrair o PDF, evitando processamento e exposição de veículos de terceiros; após a sanitização no Cofre, valida sob bloqueio transacional (`FOR UPDATE`) titularidade, ficha técnica salva, placa, ano identificado e revisão anterior antes de substituir a revisão cifrada. No Flutter, alterações técnicas não salvas bloqueiam a confirmação do anexo até o salvamento e conferência. Reinício ou troca de instância exige nova análise. Não há nova tabela nem histórico persistente de extração: a rota manual legada (`PUT /api/driver/veiculos/{id}/crlv` sem `X-FairGo-Analise`) grava diretamente a cópia sanitizada no Cofre sem extração, de modo que nem todo anexo persistido em `documentos_cadastro` passou pelo extrator.
+
+## Runtime Java 25, governança e consolidação `AUD-001.0`
+
+A consolidação completa da auditoria técnica das PRs #1 a #41 e os oito grupos de trabalho corretivo estão registrados em [AUD-001.0](auditoria/AUD-001.0.md).
+
+### Coexistência JDK 25 (backend) e JDK 17 (Android)
+
+- **Backend (`backend/`):** a partir da PR #41 (`0b8465c`), o artefato Maven e o workflow `admin.yml` executam em **JDK 25** sobre Spring Boot `3.5.7`.
+- **Aplicativo Android (`apps/driver/`):** o Android Gradle Plugin e o `build.gradle.kts` (`JavaVersion.VERSION_17`), assim como o workflow `driver-flutter.yml`, permanecem em **JDK 17**.
+- **Operação local:** em estações de desenvolvimento (especialmente com 6 GB de RAM), manter instalações separadas e direcionar `JAVA_HOME` conforme o comando executado (JDK 25 para `mvn -f backend/pom.xml ...` e JDK 17 / `org.gradle.java.home` para `flutter build` / `flutter run`), evitando manter daemons simultâneos desnecessários.
+
+### Compatibilidade de futuras ferramentas de testes com Java 25
+
+O Spring Boot `3.5.7` precede o suporte universal a bytecode **Java 25 (classfile version 69)** em versões anteriores de bibliotecas de instrumentação. Antes de adicionar `spring-boot-starter-test`, agentes de cobertura (JaCoCo) ou bibliotecas de mock baseadas em ByteBuddy/ASM (`TST-01`, `TST-02`, `GOV-02`):
+
+1. Exigir versões explicitamente compatíveis com classfile 69 e validá-las no runner Temurin 25 do CI.
+2. Preferir testes `MockMvc` com colaboradores explícitos/fakes leves em vez de agentes de instrumentação invasivos quando houver restrição de runtime.
+
+### Estado das extrações `ARQ-803` e reuso por Passenger e FairGo Recharge
+
+- **Estado da `ARQ-803`:** a proposta **A** (`ProvaCodigo`) foi entregue na PR #23 e a proposta **B** (`EmailCadastro.normalizar`) na PR #32; a **proposta C (`ARQ-803.3`)**, referente à separação do caso de uso de login/sessão de `ContaDriver`, permanece **pendente** (`GOV-05`) e está alocada ao Grupo 4 do planejamento corretivo junto à organização interna dos subpacotes de `br.fairgo` (`ACP-01`).
+- **Diretrizes para `FairGo Passenger` e `FairGo Recharge`:** preservar o **monólito modular** e os princípios **SOLID, DRY, KISS e YAGNI**. Compartilhar apenas mecanismos transversais comprovados (núcleo documental, prova criptográfica de código, adaptadores de notificação, janelas de cotas, filtro parametrizado de token opaco, armazenamento seguro Android e tokens do Design System `UI-001.1`), mantendo isoladas as políticas específicas de habilitação veicular do Driver, de identificação/biometria do Passenger e de controlador/finalidades financeiras do Recharge ([estudo de identidade](identidade-conceitual.md)).
+
+### Governança recomendada do repositório
+
+Conforme detalhado em `GOV-01` e `GOV-04` ([AUD-001.0](auditoria/AUD-001.0.md)):
+
+1. Adotar revisão formal registrada nas Pull Requests, regras de proteção na branch `main` (exigindo workflows aprovados antes do merge), padronização estrita de commits em **Conventional Commits** e exclusão controlada das branches remotas já integradas após deliberação do responsável.
+2. Tratar em PR corretiva dedicada a remoção do arquivo `.vscode/settings.json` versionado pela PR #41 e a expansão do `.gitignore` na raiz.

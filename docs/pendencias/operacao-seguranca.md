@@ -11,3 +11,11 @@
 | OS-07 | Avaliar | Avaliar ferramenta de migrações versionadas, como Flyway, quando a evolução do esquema justificar. A atualização de restrições que rodava a cada reinício já foi corrigida. | [#7](https://github.com/guihlima96/FairGo/pull/7), revisão do projeto |
 
 REG-001.3 prepara catálogo e consulta temporal em migração manual. Permanecem pendentes o inventário do ambiente instalado, validação normativa e autorização de promoção de SJC, procedimento de sucessão de publicação sem término, e ensaio de baseline Flyway em OS-07.
+
+## Governança e controles correlatos da `AUD-001.0`
+
+Sem duplicar a matriz central de [AUD-001.0](../auditoria/AUD-001.0.md), permanecem vinculados à operação e segurança:
+
+- **Endurecimento de aplicação e CI:** contenção de concorrência em PBKDF2 (`VUL-02`), cotas por origem/titular em `ContatoDriver` e uploads manuais (`VUL-01`, `VUL-04`), CSP sem estilo inline no painel Admin (`VUL-03`), fixação de GitHub Actions por SHA completo (`VUL-05`) e aferição de cobertura compatível com bytecode Java 25 (`GOV-02`, `TST-01`, `TST-02`).
+- **Configuração de IDE e higiene do repositório:** remover `.vscode/settings.json` versionado pela PR #41 e artefatos residuais da raiz, expandindo o `.gitignore` em PR corretiva dedicada (`GOV-01`, `INC-06`).
+- **Governança de revisões e branches no GitHub:** adotar revisão formal registrada nas PRs, regras de proteção na `main` com checks obrigatórios, padronização estrita de mensagens em Conventional Commits e limpeza controlada das branches remotas já integradas mediante confirmação do responsável (`GOV-04`).

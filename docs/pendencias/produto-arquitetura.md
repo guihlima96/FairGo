@@ -12,3 +12,8 @@ Estes itens vêm da documentação de produto e complementam o levantamento das 
 | PA-06 | Decidir | Definir destinação da taxa de cancelamento, eventual comissão e critérios de comprovação e prevenção de duplicidade no ressarcimento de pedágio. | [Cancelamentos](../regras-de-cancelamento.md) |
 | PA-07 | Implementar em etapa futura | Planejar campanhas de descontos e cupons conforme a condição de capital de giro documentada. | [Tarifas](../regras-de-tarifas.md) |
 | PA-08 | Decidir | Definir como selecionar e trocar o veículo para corridas quando houver vários aprovados, quais verificações adicionais aplicar e quando reavaliar motorista e veículo. | [Consulta consolidada](../etapa-5-driver-admin.md#etapa-54--consulta-consolidada), [#11](https://github.com/guihlima96/FairGo/pull/11) |
+
+## Evolução modular e `AUD-001.0`
+
+- **Proposta C da `ARQ-803` (`ARQ-803.3`):** permanece pendente de execução a separação do caso de uso de login/sessão de `ContaDriver`, a ser conduzida junto ao desacoplamento interno do pacote `br.fairgo` sem alterar contratos REST ou fronteiras transacionais (`GOV-05`, `ACP-01` em [AUD-001.0](../auditoria/AUD-001.0.md)).
+- **Reuso futuro por Passenger e FairGo Recharge:** preservar o monólito modular e aplicar SOLID, DRY, KISS e YAGNI — reaproveitar mecanismos neutros (núcleo documental, prova de códigos, adaptadores de notificação, cotas, transporte/sessão segura mobile e Design System `UI-001.1`) mantendo políticas de habilitação veicular, biometria de passageiro e regras financeiras/controlador de Recharge isoladas em seus próprios contextos ([identidade conceitual](../identidade-conceitual.md)).
