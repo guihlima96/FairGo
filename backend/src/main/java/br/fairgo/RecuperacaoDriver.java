@@ -1,7 +1,6 @@
 package br.fairgo;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -67,24 +66,35 @@ class RecuperacaoDriver {
         });
     }
 
+    private record Destinatario(UUID id, String email, String vinculo) {}
+
+    private Optional<Destinatario> destinatario(String digest, String token, boolean bloquear) {
+        String consulta = """
+                SELECT c.usuario_id,u.email,r.vinculo FROM recuperacoes_driver r
+                JOIN contas_driver c USING(usuario_id) JOIN usuarios u ON u.id=c.usuario_id
+                WHERE r.digest=? AND r.expira_em>clock_timestamp() AND c.email_verificado
+                AND u.perfil='MOTORISTA'
+                """;
+        var contas = db.query(consulta + (bloquear ? " FOR UPDATE OF u,c" : ""),
+                (rs,n) -> new Destinatario(rs.getObject(1,UUID.class), rs.getString(2), rs.getString(3)), digest);
+        return contas.stream().findFirst().filter(d -> vinculo(d.id(),d.email(),token).equals(d.vinculo()));
+    }
+
     boolean redefinir(String token, String novaSenha) {
         String digest = TokenOpaco.hash(token);
+        var candidato = destinatario(digest, token, false);
+        if (candidato.isEmpty()) return false;
+        String hash = senhas.encode(novaSenha);
         return Boolean.TRUE.equals(tx.execute(status -> {
-            record Destinatario(UUID id, String email) {}
-            List<Destinatario> contas = db.query("""
-                    SELECT c.usuario_id,u.email FROM recuperacoes_driver r
-                    JOIN contas_driver c USING(usuario_id) JOIN usuarios u ON u.id=c.usuario_id
-                    WHERE r.digest=? AND r.expira_em>clock_timestamp() AND c.email_verificado
-                    AND u.perfil='MOTORISTA' FOR UPDATE OF u,c
-                    """, (rs,n) -> new Destinatario(rs.getObject(1,UUID.class), rs.getString(2)), digest);
-            if (contas.isEmpty()) return false;
-            Destinatario dono = contas.get(0);
+            var confirmado = destinatario(digest, token, true);
+            if (!candidato.equals(confirmado)) return false;
+            var dono = confirmado.orElseThrow();
             int consumidos = db.update("""
                     DELETE FROM recuperacoes_driver WHERE usuario_id=? AND digest=? AND vinculo=?
                     AND expira_em>clock_timestamp()
                     """, dono.id(), digest, vinculo(dono.id(),dono.email(),token));
             if (consumidos == 0) return false;
-            db.update("UPDATE contas_driver SET senha_hash=? WHERE usuario_id=?", senhas.encode(novaSenha), dono.id());
+            db.update("UPDATE contas_driver SET senha_hash=? WHERE usuario_id=?", hash, dono.id());
             db.update("DELETE FROM sessoes_driver WHERE usuario_id=?", dono.id());
             return true;
         }));

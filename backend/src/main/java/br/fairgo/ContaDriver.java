@@ -145,6 +145,10 @@ class ContaDriver {
         if (!recuperacao.redefinir(dados.token(), dados.novaSenha())) throw new ResponseStatusException(BAD_REQUEST);
     }
 
+    @ExceptionHandler(br.fairgo.seguranca.DerivacaoLimitada.Saturada.class)
+    @ResponseStatus(TOO_MANY_REQUESTS)
+    void criptografiaOcupada() {}
+
     // A descrição padrão de erros de binding pode conter valores rejeitados (senha ou token).
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
     @ResponseStatus(BAD_REQUEST)

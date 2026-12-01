@@ -1,6 +1,12 @@
 package br.fairgo;
 
 import java.security.SecureRandom;
+import br.fairgo.seguranca.DerivacaoLimitada;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import jakarta.servlet.http.HttpServletRequest;
+import java.lang.reflect.Proxy;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -30,7 +36,7 @@ class RecuperacaoDriverTest {
                 new ClassPathResource("driver.sql")).execute(fonte);
         db = banco;
         servico = new RecuperacaoDriver(db, new TransactionTemplate(new DataSourceTransactionManager(fonte)),
-                new SegurancaDriver().senhasDriver());
+                new SegurancaDriver().senhasDriver(2));
         db.update("INSERT INTO usuarios(id,nome,email,perfil) VALUES (?,'Teste',?,'MOTORISTA')", titular,email);
         String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
         db.update("INSERT INTO contas_driver(usuario_id,cpf,celular,senha_hash) VALUES (?,?,'+5511999990000','fixture')",
@@ -86,6 +92,116 @@ class RecuperacaoDriverTest {
             assertEquals(email, entregas.get(0).destino());
             assertTrue(servico.redefinir(entregas.get(0).token(), "Senha ficticia de teste"));
         } finally { pool.shutdownNow(); }
+    }
+
+    private TransactionTemplate transacao() {
+        return new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource()));
+    }
+
+    private abstract static class EncoderTeste implements PasswordEncoder {
+        public boolean matches(CharSequence senha, String hash) { throw new AssertionError(); }
+    }
+
+    @Test void saturacaoPreservaTokenSenhaESessao() throws Exception {
+        verificar();
+        String token = servico.emitir(titular,PRAZO_TESTE).orElseThrow().token();
+        db.update("INSERT INTO sessoes_driver VALUES (?,?,now()+interval '1 hour')", TokenOpaco.hash(token), titular);
+        var entrada = new CountDownLatch(1);
+        var liberar = new CountDownLatch(1);
+        var limitado = new DerivacaoLimitada(new EncoderTeste() {
+            public String encode(CharSequence senha) {
+                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                if (!"ocupar".contentEquals(senha)) return "novo";
+                entrada.countDown();
+                try { assertTrue(liberar.await(10,TimeUnit.SECONDS)); }
+                catch (InterruptedException e) { throw new AssertionError(e); }
+                return "novo";
+            }
+        },1);
+        var reset = new RecuperacaoDriver(db,transacao(),limitado);
+        var tentativas = new TentativasDriver(null,null,null) {
+            @Override void limitarOrigem(String chave,int maximo) {}
+        };
+        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null);
+        String outroEmail = UUID.randomUUID()+"@example.invalid";
+        String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
+        var cadastro = new ContaDriver.Cadastro("Teste",cpf,"11999990000",outroEmail,"teste1234");
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            var ocupante = pool.submit(() -> limitado.encode("ocupar"));
+            assertTrue(entrada.await(10,TimeUnit.SECONDS));
+            assertThrows(DerivacaoLimitada.Saturada.class, () -> contas.cadastrar(cadastro,requisicao()));
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM usuarios WHERE email=?",Integer.class,outroEmail));
+            assertFalse(reset.redefinir("invalido","teste"));
+            assertThrows(DerivacaoLimitada.Saturada.class, () -> reset.redefinir(token,"teste"));
+            assertEquals("fixture",db.queryForObject("SELECT senha_hash FROM contas_driver WHERE usuario_id=?",String.class,titular));
+            assertEquals(1,db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",Integer.class,titular));
+            liberar.countDown();
+            ocupante.get(10,TimeUnit.SECONDS);
+            assertNotNull(contas.cadastrar(cadastro,requisicao()).id());
+            assertTrue(reset.redefinir(token,"teste"));
+            assertFalse(reset.redefinir(token,"teste"));
+        } finally {
+            liberar.countDown(); pool.shutdownNow();
+            db.update("DELETE FROM contas_driver WHERE usuario_id IN (SELECT id FROM usuarios WHERE email=?)",outroEmail);
+            db.update("DELETE FROM usuarios WHERE email=?",outroEmail);
+            db.update("DELETE FROM sessoes_driver WHERE usuario_id=?", titular);
+        }
+    }
+
+    @Test void tokenInvalidadoDuranteDerivacao() {
+        verificar();
+        for (String evento : List.of("expirar","substituir","desverificar")) {
+            String token = servico.emitir(titular,PRAZO_TESTE).orElseThrow().token();
+            var reset = new RecuperacaoDriver(db, transacao(), new EncoderTeste() {
+                public String encode(CharSequence senha) {
+                    assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                    switch (evento) {
+                        case "expirar" -> db.update("UPDATE recuperacoes_driver SET expira_em=now() WHERE usuario_id=?",titular);
+                        case "substituir" -> servico.emitir(titular,PRAZO_TESTE).orElseThrow();
+                        case "desverificar" -> db.update("UPDATE contas_driver SET email_verificado=false WHERE usuario_id=?",titular);
+                    }
+                    return "inutilizado";
+                }
+            });
+            assertFalse(reset.redefinir(token,"teste"),evento);
+        }
+        assertEquals("fixture",db.queryForObject("SELECT senha_hash FROM contas_driver WHERE usuario_id=?",String.class,titular));
+    }
+
+    private HttpServletRequest requisicao() {
+        return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class}, (proxy,metodo,args) -> "127.0.0.1");
+    }
+
+    @Test void loginReconfereHashDepoisDeRedefinicaoEUsaFicticioParaAusente() {
+        verificar();
+        String token = servico.emitir(titular,PRAZO_TESTE).orElseThrow().token();
+        var encoder = new EncoderTeste() {
+            public String encode(CharSequence valor) { return "hash-ficticio-teste"; }
+            public boolean matches(CharSequence senha,String hash) {
+                if ("ausente".contentEquals(senha)) {
+                    assertEquals("hash-ficticio-teste",hash);
+                    return false;
+                }
+                assertEquals("fixture",hash);
+                assertTrue(servico.redefinir(token,"nova-senha-teste"));
+                return true;
+            }
+        };
+        var tentativas = new TentativasDriver(null,null,null) {
+            @Override void limitarOrigemLogin(String origem) {}
+            @Override public Login reservarLogin(String origem,String conta) { return null; }
+            @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }
+        };
+        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null);
+        var req = requisicao();
+        for (var login : List.of(new ContaDriver.Login(email,"antiga"),
+                new ContaDriver.Login(UUID.randomUUID().toString(),"ausente"))) {
+            var falha = assertThrows(ResponseStatusException.class, () -> contas.entrar(login,req));
+            assertEquals(401,falha.getStatusCode().value());
+        }
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",Integer.class,titular));
     }
 
     @Test void destinoSubstituicaoEExpiracao() {
