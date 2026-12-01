@@ -122,7 +122,7 @@ class RecuperacaoDriverTest {
         var tentativas = new TentativasDriver(null,null,null) {
             @Override void limitarOrigem(String chave,int maximo) {}
         };
-        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null);
+        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,new LimiteSessoes(db,new PoliticaSessao(3)));
         String outroEmail = UUID.randomUUID()+"@example.invalid";
         String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
         var cadastro = new ContaDriver.Cadastro("Teste",cpf,"11999990000",outroEmail,"teste1234");
@@ -194,7 +194,7 @@ class RecuperacaoDriverTest {
             @Override public Login reservarLogin(String origem,String conta) { return null; }
             @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }
         };
-        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null);
+        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null,new LimiteSessoes(db,new PoliticaSessao(3)));
         var req = requisicao();
         for (var login : List.of(new ContaDriver.Login(email,"antiga"),
                 new ContaDriver.Login(UUID.randomUUID().toString(),"ausente"))) {

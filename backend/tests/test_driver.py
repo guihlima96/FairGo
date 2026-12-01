@@ -362,6 +362,18 @@ class Driver(unittest.TestCase):
             self.assertFalse(any(s in log for s in (token, invalido, dados["novaSenha"], a["email"])),
                              "Dado confidencial encontrado no log do backend")
 
+    def test_limite_sessoes_simultaneas(self):
+        a = cadastro()
+        titular = self.criar(a)
+        sessoes = [self.login(titular, a["senha"]) for _ in range(4)]
+        self.assertEqual(api("GET", "/api/driver/me", token=sessoes[0])[0], 401)
+        for token in sessoes[1:]:
+            self.assertEqual(api("GET", "/api/driver/me", token=token)[0], 200)
+        self.assertEqual(api("DELETE", "/api/driver/sessoes/atual", token=sessoes[1])[0], 204)
+        self.assertEqual(api("GET", "/api/driver/me", token=sessoes[1])[0], 401)
+        for token in sessoes[2:]:
+            self.assertEqual(api("GET", "/api/driver/me", token=token)[0], 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

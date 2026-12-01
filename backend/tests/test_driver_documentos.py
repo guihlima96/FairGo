@@ -552,6 +552,23 @@ class DocumentosDriver(unittest.TestCase):
             self.assertEqual(len(reaberturas), 2 if alvo == veiculo else 1)
             self.assertTrue(all(h["responsavel"] == "driver:" + id_ for h in reaberturas))
 
+    def test_cota_uploads_manuais(self):
+        id_, token = self.motorista()
+        _, outro = self.motorista()
+        v = request("/api/driver/veiculos", 201, {"placa": self.placa()}, "POST", token)["id"]
+        # 20 uploads compartilhados entre tipos pessoais e CRLV manual do veículo; 21º retorna 429.
+        ultima_foto = None
+        for i in range(10):
+            ultima_foto = enviar_arquivo("/api/driver/me/documentos/FOTO_PERFIL", token)["id"]
+            enviar_arquivo(f"/api/driver/veiculos/{v}/crlv", token)
+        enviar_arquivo("/api/driver/me/documentos/RESIDENCIA", token, status=429)
+        enviar_arquivo(f"/api/driver/veiculos/{v}/crlv", token, status=429)
+        # Revisão anterior preservada após 429; outro titular não é afetado.
+        situacao = request("/api/driver/me/situacao", 200, token=token)
+        fotos = [d for d in situacao["motorista"]["documentos"] if d["tipo"] == "FOTO_PERFIL"]
+        self.assertEqual(fotos[0]["revisaoAtual"], ultima_foto)
+        enviar_arquivo("/api/driver/me/documentos/FOTO_PERFIL", outro)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

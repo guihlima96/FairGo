@@ -191,6 +191,48 @@ class Validacao(unittest.TestCase):
             if status == 201:
                 self.assertEqual(call(path + "/historico", 200)[-1]["revisoes_conferidas"], ids)
 
+    def test_contencao_origem_admin(self):
+        import http.client
+        from urllib.parse import urlsplit
+        destino = urlsplit(URL)
+        origem = "127.0.0.4"
+        chave = hashlib.sha256(("admin-origem:" + origem).encode()).hexdigest()
+        sql(f"DELETE FROM limites_driver WHERE chave='{chave}'")
+        self.addCleanup(sql, f"DELETE FROM limites_driver WHERE chave='{chave}'")
+
+        def chamar(rota, token=None, extra=None):
+            conn = http.client.HTTPConnection(destino.hostname, destino.port, timeout=15,
+                                              source_address=(origem, 0))
+            headers = dict(extra or {})
+            if token is not None:
+                headers["Authorization"] = "Bearer " + token
+            try:
+                conn.request("GET", rota, headers=headers)
+                resp = conn.getresponse()
+                resp.read()
+                return resp.status
+            finally:
+                conn.close()
+
+        # Requisições válidas devolvem a reserva e não esgotam a cota.
+        for _ in range(22):
+            self.assertEqual(chamar("/api/admin/validacao/pendentes", TOKEN), 200)
+
+        # 20 tentativas inválidas (ausente, malformado, inexistente) retornam 401 uniforme; 21ª retorna 429.
+        invalidos = [None, "malformado", secrets.token_hex(32)]
+        for i in range(20):
+            self.assertEqual(chamar("/api/admin/validacao/pendentes", invalidos[i % 3]), 401)
+        self.assertEqual(chamar("/api/admin/validacao/pendentes", TOKEN), 429)
+        self.assertEqual(chamar("/api/admin/validacao/pendentes", secrets.token_hex(32),
+                                {"Forwarded": "for=192.0.2.50", "X-Forwarded-For": "192.0.2.50"}), 429)
+        # Arquivos públicos do painel e rotas Driver não são afetados.
+        self.assertEqual(chamar("/admin/index.html"), 200)
+        self.assertEqual(chamar("/admin/painel.js"), 200)
+        self.assertEqual(chamar("/api/driver/me"), 401)
+        # Expiração da janela libera novamente a origem.
+        sql(f"UPDATE limites_driver SET ate=now() WHERE chave='{chave}'")
+        self.assertEqual(chamar("/api/admin/validacao/pendentes", TOKEN), 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
