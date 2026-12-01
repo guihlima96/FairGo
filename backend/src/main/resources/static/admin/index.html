@@ -1,44 +1,159 @@
 <!doctype html>
 <html lang="pt-BR">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FairGo Admin</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f2f4f8;color:#192d46;font:1rem/1.5 "Segoe UI",sans-serif}header{background:#192d46;color:white;padding:.9rem max(5vw,1rem);font-weight:700}main{max-width:75rem;margin:auto;padding:1rem}.grade{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,2fr);gap:1rem;align-items:start}section,details{background:white;border:1px solid #cbd3df;border-radius:.75rem;padding:1.2rem;margin-bottom:1rem}label{display:block;margin:.6rem 0}input,select,textarea,button{font:inherit;padding:.5rem;border:1px solid #728298;border-radius:.35rem}input:not([type=checkbox]),textarea{width:100%}button{background:#203d63;color:white;cursor:pointer;margin:.2rem}button:disabled{opacity:.55}li{margin:.45rem 0;overflow-wrap:anywhere}img{max-width:100%;max-height:65vh;object-fit:contain}textarea{display:block}h1,h2,h3{line-height:1.2}summary{cursor:pointer}button.rejeitar{background:#853334}@media(max-width:720px){.grade{grid-template-columns:1fr}}
-</style>
-<header>FAIRGO · Administração</header>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FairGo Admin</title>
+    <link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<header class="topo">
+    <div class="topo-conteudo">
+        <div class="marca">
+            <span class="marca-simbolo" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path d="M6 4h12v3.2H9.5v3.4h6.8v3.1H9.5V20H6V4Z" fill="#FFFFFF"/>
+                    <rect x="13.5" y="10.6" width="4.5" height="3.1" rx="1" fill="#679BFF"/>
+                </svg>
+            </span>
+            <span>FAIRGO</span>
+            <span class="marca-tag">Administração</span>
+        </div>
+    </div>
+</header>
 <main>
-<h1>Análise de cadastros</h1>
-<section>
-<form id="acesso"><label>Token administrativo<input id="token" type="password" autocomplete="off" required></label>
-<button>Atualizar fila</button><button type="reset">Limpar</button></form>
-</section>
-<p id="aviso" role="status"></p>
-<div class="grade">
-<div><section><h2>Fila administrativa</h2>
-<label>Exibir <select id="filtro"><option value="">Todos</option><option value="MOTORISTA">Motoristas</option><option value="VEICULO">Veículos</option></select></label>
-<div id="fila">
-<h3>Incompletos <span data-total="incompletos"></span></h3><ul id="incompletos"></ul>
-<h3>Prontos para análise <span data-total="prontos"></span></h3><ul id="prontos"></ul>
-</div>
-<h3>Aprovados <span data-total="aprovados"></span></h3><ul id="aprovados"></ul>
-<h3>Rejeitados <span data-total="rejeitados"></span></h3><ul id="rejeitados"></ul></section>
-<details><summary>Consultar por ID</summary><form id="busca">
-<label>Tipo <select id="tipo"><option value="MOTORISTA">Motorista</option><option value="VEICULO">Veículo</option></select></label>
-<label>ID do cadastro<input id="codigo" required pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"></label><button>Consultar</button></form></details></div>
-<section id="resultado" hidden>
-<h2 id="titulo"></h2><p id="situacao"></p><p id="dados"></p>
-<h3>Documentos cadastrados</h3><ul id="documentos"></ul>
-<div id="visor" hidden><img id="imagem" alt=""><a id="pdf" hidden download="documento.pdf">Baixar PDF para conferência</a><br><button id="fechar">Fechar documento</button></div>
-<form id="conferencia" hidden><h3>Conferência visual de nome e identidade</h3>
-<p>Compare o nome cadastrado e a foto de perfil com a CNH. Abra e marque as duas evidências acima.</p>
-<label>Resultado <select id="parecer" required><option value="">Selecione</option><option value="CONFERE">Nome e identidade conferem</option><option value="DIVERGENTE">Há divergência</option></select></label>
-<button>Registrar conferência</button><p id="vigencia"></p>
-<details><summary>Histórico de conferências</summary><ul id="conferencias"></ul></details></form>
-<form id="decisao"><div id="identificacao" hidden><label><input type="checkbox" id="identidade"> Conferi o nome com a CNH definitiva com EAR, comparei a foto de perfil com a CNH e confirmei o comprovante em nome do motorista.</label></div><fieldset><legend>Orientação ao motorista em caso de rejeição</legend>
-<label>Motivo público <select id="codigoPublico"></select></label>
-<label id="rotuloDocumento" hidden>Documento afetado <select id="docPublico"></select></label>
-<p id="mensagemPublica"></p></fieldset><label>Justificativa interna<textarea id="motivo" maxlength="500" required></textarea></label>
-<button value="APROVADO">Aprovar</button><button class="rejeitar" value="REJEITADO">Rejeitar</button></form>
-<h3>Histórico de decisões</h3><ul id="historico"></ul></section></div>
-</main><script src="painel.js"></script></html>
+    <div class="cabecalho-pagina">
+        <div>
+            <h1>Análise de cadastros</h1>
+            <p class="subtitulo-pagina">Fila operacional, conferência documental e registro de decisões.</p>
+        </div>
+    </div>
+
+    <section class="cartao cartao-acesso">
+        <form id="acesso" class="form-acesso">
+            <label class="campo-token">Token administrativo
+                <input id="token" type="password" autocomplete="off" required placeholder="Informe o token individual">
+            </label>
+            <div class="acoes-acesso">
+                <button>Atualizar fila</button>
+                <button type="reset">Limpar</button>
+            </div>
+        </form>
+    </section>
+
+    <p id="aviso" class="aviso" role="status"></p>
+
+    <div class="grade">
+        <aside class="painel-lateral">
+            <section class="cartao">
+                <div class="cabecalho-secao">
+                    <h2>Fila administrativa</h2>
+                </div>
+                <label>Exibir
+                    <select id="filtro">
+                        <option value="">Todos</option>
+                        <option value="MOTORISTA">Motoristas</option>
+                        <option value="VEICULO">Veículos</option>
+                    </select>
+                </label>
+                <div id="fila">
+                    <h3 class="grupo-fila-cabecalho">Incompletos <span class="contador" data-total="incompletos"></span></h3>
+                    <ul id="incompletos" class="lista-fila"></ul>
+                    <h3 class="grupo-fila-cabecalho">Prontos para análise <span class="contador" data-total="prontos"></span></h3>
+                    <ul id="prontos" class="lista-fila"></ul>
+                </div>
+                <h3 class="grupo-fila-cabecalho">Aprovados <span class="contador" data-total="aprovados"></span></h3>
+                <ul id="aprovados" class="lista-fila"></ul>
+                <h3 class="grupo-fila-cabecalho">Rejeitados <span class="contador" data-total="rejeitados"></span></h3>
+                <ul id="rejeitados" class="lista-fila"></ul>
+            </section>
+
+            <details>
+                <summary>Consultar por ID</summary>
+                <form id="busca">
+                    <label>Tipo
+                        <select id="tipo">
+                            <option value="MOTORISTA">Motorista</option>
+                            <option value="VEICULO">Veículo</option>
+                        </select>
+                    </label>
+                    <label>ID do cadastro
+                        <input id="codigo" required pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" placeholder="UUID do cadastro">
+                    </label>
+                    <button>Consultar</button>
+                </form>
+            </details>
+        </aside>
+
+        <section id="resultado" class="cartao cartao-analise" hidden>
+            <div class="cabecalho-analise">
+                <h2 id="titulo"></h2>
+                <p id="situacao" class="texto-situacao"></p>
+                <p id="dados" class="texto-dados"></p>
+            </div>
+
+            <div class="bloco-documentos">
+                <h3>Documentos cadastrados</h3>
+                <ul id="documentos" class="lista-documentos"></ul>
+                <div id="visor" class="visor" hidden>
+                    <img id="imagem" alt="">
+                    <a id="pdf" class="link-pdf" hidden download="documento.pdf">Baixar PDF para conferência</a>
+                    <br>
+                    <button id="fechar" type="button" class="botao-secundario">Fechar documento</button>
+                </div>
+            </div>
+
+            <form id="conferencia" class="bloco-analise" hidden>
+                <h3>Conferência visual de nome e identidade</h3>
+                <p class="subbloco-ajuda">Compare o nome cadastrado e a foto de perfil com a CNH. Abra e marque as duas evidências acima.</p>
+                <label>Resultado
+                    <select id="parecer" required>
+                        <option value="">Selecione</option>
+                        <option value="CONFERE">Nome e identidade conferem</option>
+                        <option value="DIVERGENTE">Há divergência</option>
+                    </select>
+                </label>
+                <button>Registrar conferência</button>
+                <p id="vigencia" class="vigencia-texto"></p>
+                <details class="detalhe-conferencia">
+                    <summary>Histórico de conferências</summary>
+                    <ul id="conferencias" class="lista-historico"></ul>
+                </details>
+            </form>
+
+            <form id="decisao" class="bloco-analise">
+                <div id="identificacao" hidden>
+                    <label>
+                        <input type="checkbox" id="identidade">
+                        Conferi o nome com a CNH definitiva com EAR, comparei a foto de perfil com a CNH e confirmei o comprovante em nome do motorista.
+                    </label>
+                </div>
+                <fieldset>
+                    <legend>Orientação ao motorista em caso de rejeição</legend>
+                    <label>Motivo público
+                        <select id="codigoPublico"></select>
+                    </label>
+                    <label id="rotuloDocumento" hidden>Documento afetado
+                        <select id="docPublico"></select>
+                    </label>
+                    <p id="mensagemPublica" class="mensagem-publica"></p>
+                </fieldset>
+                <label>Justificativa interna
+                    <textarea id="motivo" maxlength="500" required placeholder="Descreva o motivo sem dados pessoais ou números de documento."></textarea>
+                </label>
+                <div class="acoes-decisao">
+                    <button value="APROVADO">Aprovar</button>
+                    <button class="rejeitar" value="REJEITADO">Rejeitar</button>
+                </div>
+            </form>
+
+            <div class="bloco-analise">
+                <h3>Histórico de decisões</h3>
+                <ul id="historico" class="lista-historico"></ul>
+            </div>
+        </section>
+    </div>
+</main>
+<script src="painel.js"></script>
+</body>
+</html>

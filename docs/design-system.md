@@ -34,3 +34,7 @@ Para Passenger e Recharge, reutilizar primeiro papéis do tema e controles Mater
 ## DOC-001.2 — CRLV-e em homologação interna
 
 Na área Meus veículos, os cartões da listagem permanecem os da UI-001.1 e o fluxo assistido fica oculto enquanto o backend informar indisponibilidade (`X-FairGo-Crlv-Assistido: false`), preservando o preenchimento manual. Quando habilitado, um botão de texto abre o seletor nativo; a prévia apresenta nome do arquivo, campos e origem dos valores; alterações técnicas não salvas exibem orientação e impedem a confirmação até o salvamento; o botão contornado confirma a anexação. Comparar no S10e retrato e paisagem com a listagem da PR #39. Comparação física desta versão pendente.
+
+## UI-002.1 — Painel FairGo Admin
+
+O painel administrativo em `/admin/index.html` aplica os mesmos papéis cromáticos (`#101A2C` fundo, `#14233E` superfície de cartões e campos, `#1854DF` ação primária, `#679BFF` foco e realce, `#B9C6DA` contornos e textos auxiliares) e raio de `14px`, com folha de estilos extraída para `/admin/painel.css`. A grade responsiva organiza cabeçalho com símbolo F, barra de acesso, menu lateral com fila administrativa por estado e consulta por UUID, e área de análise com grade documental, visor integrado, conferência visual de identidade, decisão cadastral e histórico. IDs, seletores e comportamento JavaScript permanecem preservados.
