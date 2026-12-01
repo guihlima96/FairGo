@@ -56,6 +56,17 @@ jobs:
             python3 tests/test_driver.py
           done
           python3 tests/test_driver_documentos.py
+          kill "$pid" && wait "$pid" 2>/dev/null || true
+          export FAIRGO_CRLV_HOMOLOGACAO=true
+          export FAIRGO_TEST_BACKEND_LOG="$RUNNER_TEMP/backend-crlv.log"
+          java -jar target/backend-*.jar > "$FAIRGO_TEST_BACKEND_LOG" 2>&1 &
+          pid=$!
+          for tentativa in {1..60}; do
+            if ! kill -0 "$pid"; then cat "$RUNNER_TEMP/backend-crlv.log"; exit 1; fi
+            if curl -fsS "$FAIRGO_TEST_URL/admin/index.html" >/dev/null; then break; fi
+            sleep 1
+          done
+          PYTHONPATH=tests python3 -m unittest test_driver_documentos.DocumentosDriver.test_crlv_assistido -v
       - name: Ensaiar migração territorial em bancos descartáveis
         run: |
           for rodada in {1..20}; do

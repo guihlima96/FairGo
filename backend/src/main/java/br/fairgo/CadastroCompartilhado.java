@@ -49,7 +49,7 @@ class CadastroCompartilhado {
         return estado(alvo, id, bloquear, null);
     }
 
-    private String estado(Alvo alvo, UUID id, boolean bloquear, UUID motorista) {
+    String estado(Alvo alvo, UUID id, boolean bloquear, UUID motorista) {
         boolean conferirDono = motorista != null && alvo == Alvo.VEICULO;
         if (motorista != null && alvo == Alvo.MOTORISTA && !motorista.equals(id))
             throw new ResponseStatusException(NOT_FOUND);
@@ -88,6 +88,11 @@ class CadastroCompartilhado {
 
     Documento enviar(Alvo alvo, UUID id, Tipo tipo, MultipartFile arquivo, Boolean ear,
                      LocalDate validade, Principal responsavel, UUID motorista) {
+        return enviarConferido(alvo,id,tipo,arquivo,ear,validade,responsavel,motorista,()->{});
+    }
+
+    Documento enviarConferido(Alvo alvo, UUID id, Tipo tipo, MultipartFile arquivo, Boolean ear,
+                     LocalDate validade, Principal responsavel, UUID motorista,Runnable conferir) {
         if ((tipo == Tipo.CRLV) != (alvo == Alvo.VEICULO)
                 || (tipo == Tipo.CNH) != (ear != null) || (tipo == Tipo.CNH && validade == null))
             throw new ResponseStatusException(BAD_REQUEST);
@@ -95,6 +100,7 @@ class CadastroCompartilhado {
         var documento = cofre.preparar(arquivo, id, tipo.name());
         return transacao.execute(status -> {
             String anterior = estado(alvo, id, true, motorista);
+            conferir.run();
             UUID revisao = UUID.randomUUID();
             db.update("INSERT INTO documentos_cadastro (id," + alvo.coluna + ",tipo,validade,ear,imagem_cifrada,formato)"
                     + " VALUES (?,?,?,?,?,?,?) ON CONFLICT (" + alvo.coluna + ",tipo) DO UPDATE SET id=excluded.id,"

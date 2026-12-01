@@ -26,15 +26,15 @@ def call(path, status, data=None, method="GET", token=TOKEN, content_type="appli
     return request("/api/admin/" + path, status, data, method, token, content_type)
 
 
-def request(path, status, data=None, method="GET", token=None, content_type="application/json"):
-    headers = {"Content-Type": content_type}
+def request(path, status, data=None, method="GET", token=None, content_type="application/json", extra_headers=None):
+    headers = {"Content-Type": content_type, **(extra_headers or {})}
     if token:
         headers["Authorization"] = "Bearer " + token
     if isinstance(data, dict):
         data = json.dumps(data).encode()
     request = urllib.request.Request(URL + path, data, headers, method=method)
     try:
-        response = urllib.request.urlopen(request, timeout=25)
+        response = urllib.request.urlopen(request, timeout=45)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -50,7 +50,7 @@ def upload(path, tipo, fields=None, image=JPEG, status=200):
     return enviar_arquivo("/api/admin/" + path + "/documentos/" + tipo, TOKEN, fields, image, status)
 
 
-def enviar_arquivo(rota, token, fields=None, image=JPEG, status=200):
+def enviar_arquivo(rota, token, fields=None, image=JPEG, status=200, method="PUT", headers=None):
     boundary = uuid.uuid4().hex
     chunks = []
     for key, value in (fields or {}).items():
@@ -58,11 +58,11 @@ def enviar_arquivo(rota, token, fields=None, image=JPEG, status=200):
     chunks.append((f'--{boundary}\r\nContent-Disposition: form-data; name="arquivo"; filename="foto.jpg"\r\n'
                    'Content-Type: image/jpeg\r\n\r\n').encode())
     chunks.extend([image, f'\r\n--{boundary}--\r\n'.encode()])
-    return request(rota, status, b"".join(chunks), "PUT", token,
-                content_type="multipart/form-data; boundary=" + boundary)
+    return request(rota, status, b"".join(chunks), method, token,
+                content_type="multipart/form-data; boundary=" + boundary, extra_headers=headers)
 
 
-def pdf_teste(paginas=1, catalogo=b""):
+def pdf_teste(paginas=1, catalogo=b"", texto=None):
     filhos = b" ".join(f"{i + 3} 0 R".encode() for i in range(paginas))
     objetos = [b"<< /Type /Catalog /Pages 2 0 R " + catalogo + b" >>",
                b"<< /Type /Pages /Count " + str(paginas).encode() + b" /Kids [" + filhos + b"] >>"]
@@ -76,6 +76,8 @@ def pdf_teste(paginas=1, catalogo=b""):
                    f"/BitsPerComponent 8 /Filter /DCTDecode /Length {len(JPEG)} >>\nstream\n".encode()
                    + JPEG + b"\nendstream")
     comandos = b"BT /F1 15 Tf 72 720 Td (Cadastro ficticio FairGo) Tj ET q 80 0 0 80 72 600 cm /Im Do Q"
+    if texto is not None:
+        comandos = texto
     objetos.append(f"<< /Length {len(comandos)} >>\nstream\n".encode() + comandos + b"\nendstream")
     dados = bytearray(b"%PDF-1.4\n")
     offsets = []

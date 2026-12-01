@@ -30,3 +30,7 @@ Para Passenger e Recharge, reutilizar primeiro papéis do tema e controles Mater
 3. Com teclado aberto, editar o último campo, rolar até salvar, testar entrada inválida e confirmar a mensagem de sucesso. Repetir com fonte ampliada.
 4. Ativar TalkBack, navegar em ordem pelo cartão, botão de retorno, campos e ação de salvar. Conferir que o estado é compreensível pela fala e que o toque no cartão abre o veículo correto.
 5. Reavaliar a adequação ao layout proposto na PR #37 após esta homologação. A validação física de sessão expirada ou revogada continua registrada separadamente.
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+Na área Meus veículos, os cartões da listagem permanecem os da UI-001.1 e o fluxo assistido fica oculto enquanto o backend informar indisponibilidade (`X-FairGo-Crlv-Assistido: false`), preservando o preenchimento manual. Quando habilitado, um botão de texto abre o seletor nativo; a prévia apresenta nome do arquivo, campos e origem dos valores; alterações técnicas não salvas exibem orientação e impedem a confirmação até o salvamento; o botão contornado confirma a anexação. Comparar no S10e retrato e paisagem com a listagem da PR #39. Comparação física desta versão pendente.

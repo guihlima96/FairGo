@@ -1,15 +1,19 @@
 """Integração entre as duas APIs com evidências fictícias."""
 import datetime
+import json
 import os
 import secrets
 import string
 import unittest
+import urllib.error
+import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import UUID
 
 from test_driver import cadastro
-from test_validacao import TOKEN, DIGEST, call, decidir, enviar_arquivo, pdf_teste, request, sql
+from test_validacao import TOKEN, DIGEST, URL, call, decidir, enviar_arquivo, pdf_teste, request, sql
 
 
 class DocumentosDriver(unittest.TestCase):
@@ -39,6 +43,133 @@ class DocumentosDriver(unittest.TestCase):
         cnh = enviar_arquivo(rota + "CNH", token, {"ear": "true", "validade": "2099-01-01"})["id"]
         return [cnh] + [enviar_arquivo(rota + tipo, token)["id"]
                         for tipo in ("ANTECEDENTES", "FOTO_PERFIL", "RESIDENCIA")]
+
+    def cabecalho_assistido(self, rota, token):
+        req = urllib.request.Request(URL + rota, headers={"Authorization": "Bearer " + token})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            self.assertEqual(resp.status, 200)
+            return resp.headers.get("X-FairGo-Crlv-Assistido")
+
+    def enviar_status(self, rota, token, image, headers):
+        boundary = uuid.uuid4().hex
+        corpo = (f'--{boundary}\r\nContent-Disposition: form-data; name="arquivo"; filename="crlv.pdf"\r\n'
+                 'Content-Type: application/pdf\r\n\r\n').encode() + image + f'\r\n--{boundary}--\r\n'.encode()
+        req = urllib.request.Request(URL + rota, corpo, {
+            "Content-Type": "multipart/form-data; boundary=" + boundary,
+            "Authorization": "Bearer " + token,
+            **headers,
+        }, method="PUT")
+        try:
+            resp = urllib.request.urlopen(req, timeout=45)
+        except urllib.error.HTTPError as erro:
+            resp = erro
+        with resp:
+            dados = resp.read()
+            return resp.status, (json.loads(dados) if dados and resp.headers.get_content_type() == "application/json" else None)
+
+    @unittest.skipIf(os.getenv("FAIRGO_CRLV_HOMOLOGACAO") == "true", "homologação ativada")
+    def test_crlv_desativado_por_padrao(self):
+        _, token = self.motorista()
+        rota = "/api/driver/veiculos"
+        self.assertEqual(self.cabecalho_assistido(rota, token), "false")
+        pdf = pdf_teste(texto=b"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: ABC1234) Tj ET")
+        enviar_arquivo(rota + "/crlv/analise", token, image=pdf, method="POST", status=404)
+        id_ = request(rota, 201, {"placa": self.placa()}, "POST", token)["id"]
+        alvo = rota + "/" + id_
+        self.assertEqual(self.cabecalho_assistido(alvo, token), "false")
+        dados = {"portas": 4, "arCondicionado": True, "anoFabricacao": 2020, "municipio": "0000002"}
+        request(alvo + "/dados", 204, dados, "PUT", token)
+        manual = enviar_arquivo(alvo + "/crlv", token, image=pdf)["id"]
+        self.assertEqual(request(alvo, 200, token=token)["revisaoCrlv"], manual)
+        enviar_arquivo(alvo + "/crlv", token, image=pdf, status=404,
+                       headers={"X-FairGo-Analise": "qualquer", "X-FairGo-Revisao": manual})
+        self.assertEqual(request(alvo, 200, token=token)["revisaoCrlv"], manual)
+
+    @unittest.skipUnless(os.getenv("FAIRGO_CRLV_HOMOLOGACAO")=="true","homologação desativada")
+    def test_crlv_assistido(self):
+        conta_dados = cadastro()
+        titular = request("/api/driver/contas", 201, conta_dados, "POST")["id"]
+        token = request("/api/driver/sessoes", 200, {"identificador": titular, "senha": conta_dados["senha"]}, "POST")["token"]
+        sessao_revogada = request("/api/driver/sessoes", 200, {"identificador": titular, "senha": conta_dados["senha"]}, "POST")["token"]
+        _, outro = self.motorista()
+        _, terceiro = self.motorista()
+        placa = self.placa()
+        pdf = pdf_teste(texto=f"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: {placa}) Tj 0 -20 Td (ANO FABRICACAO: 2020) Tj 0 -20 Td (NOME: PRIVADO) Tj ET".encode())
+        sem_ano = pdf_teste(texto=f"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: {placa}) Tj ET".encode())
+        rota = "/api/driver/veiculos"
+        self.assertEqual(self.cabecalho_assistido(rota, token), "true")
+        def analisar(status, valor=pdf, sessao=token):
+            return enviar_arquivo(rota+"/crlv/analise",sessao,image=valor,method="POST",status=status)
+        analisar(401,sessao=None)
+        previa = analisar(200)
+        prova_revogada = analisar(200, sessao=sessao_revogada)["prova"]
+        prova_outro = analisar(200, sessao=outro)["prova"]
+        self.assertEqual(previa["placa"]["texto"],placa)
+        self.assertEqual(previa["fabricacao"]["numero"],2020)
+        self.assertFalse(previa["autenticidadeVerificada"])
+        self.assertNotIn("PRIVADO",str(previa))
+        self.assertEqual(request(rota,200,token=token),[])
+        id_ = request(rota,201,{"placa":placa},"POST",token)["id"]
+        alvo=rota+"/"+id_
+        self.assertEqual(self.cabecalho_assistido(alvo, token), "true")
+        def confirmar(status, arquivo=pdf, revisao="ausente", sessao=token, prova=None):
+            return enviar_arquivo(alvo+"/crlv",sessao,image=arquivo,status=status,
+                headers={"X-FairGo-Analise":prova or previa["prova"],"X-FairGo-Revisao":revisao})
+        # Formulário técnico ainda não salvo no servidor (mesmo sem ano extraído no PDF): 409.
+        confirmar(409, arquivo=sem_ano, prova=analisar(200, valor=sem_ano)["prova"])
+        # Titularidade conferida antes da prova e da reextração: terceiro sempre recebe 404 sem vazar estado.
+        confirmar(404, sessao=outro, prova=previa["prova"])
+        confirmar(404, sessao=outro, prova=prova_outro)
+        confirmar(404, arquivo=b"invalido", sessao=outro, prova="invalida")
+        # Revogação de sessão impede análise e confirmação subsequentes com 401.
+        request("/api/driver/sessoes/atual", 204, method="DELETE", token=sessao_revogada)
+        analisar(401, sessao=sessao_revogada)
+        confirmar(401, sessao=sessao_revogada, prova=prova_revogada)
+        confirmar(409,arquivo=pdf+b" ")
+        divergente = pdf.replace(placa.encode(), ("ZZZ9999" if placa!="ZZZ9999" else "ZZZ9998").encode())
+        confirmar(409,arquivo=divergente,prova=analisar(200,valor=divergente)["prova"])
+        dados={"portas":4,"arCondicionado":True,"anoFabricacao":2021,"municipio":"0000002"}
+        request(alvo+"/dados",204,dados,"PUT",token)
+        confirmar(409)
+        self.assertIsNone(request(alvo,200,token=token)["revisaoCrlv"])
+        request(alvo+"/dados",204,dict(dados,anoFabricacao=2020),"PUT",token)
+        # Prova HMAC emitida para outro titular rejeitada com 409 mesmo no veículo do próprio titular.
+        confirmar(409, sessao=token, prova=prova_outro)
+        self.assertIsNone(request(alvo,200,token=token)["revisaoCrlv"])
+        # Segundo titular para validar concorrência e revisão obsoleta dentro da cota de 12 operações.
+        _, titular2 = self.motorista()
+        placa2 = self.placa()
+        pdf2 = pdf_teste(texto=f"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: {placa2}) Tj 0 -20 Td (ANO FABRICACAO: 2020) Tj ET".encode())
+        previa2 = enviar_arquivo(rota + "/crlv/analise", titular2, image=pdf2, method="POST", status=200)
+        id2 = request(rota, 201, {"placa": placa2}, "POST", titular2)["id"]
+        alvo2 = rota + "/" + id2
+        request(alvo2 + "/dados", 204, dict(dados, anoFabricacao=2020), "PUT", titular2)
+        def confirmar2(status, arquivo=pdf2, revisao="ausente"):
+            return enviar_arquivo(alvo2 + "/crlv", titular2, image=arquivo, status=status,
+                headers={"X-FairGo-Analise": previa2["prova"], "X-FairGo-Revisao": revisao})
+        # Confirmações concorrentes: apenas uma grava (200) e a outra recebe conflito (409) sob FOR UPDATE.
+        inicio = Barrier(2, timeout=15)
+        cabecalhos = {"X-FairGo-Analise": previa2["prova"], "X-FairGo-Revisao": "ausente"}
+        def concorrer():
+            inicio.wait()
+            return self.enviar_status(alvo2 + "/crlv", titular2, pdf2, cabecalhos)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            resultados = [f.result() for f in [pool.submit(concorrer), pool.submit(concorrer)]]
+        self.assertEqual(sorted( codigo for codigo, _ in resultados ), [200, 409])
+        revisao = next(corpo["id"] for codigo, corpo in resultados if codigo == 200)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"],revisao)
+        # Revisão documental obsoleta (ausente ou substituída pelo fluxo manual legado): 409.
+        confirmar2(409, revisao="ausente")
+        revisao_manual = enviar_arquivo(alvo2 + "/crlv", titular2, image=pdf_teste())["id"]
+        self.assertNotEqual(revisao_manual, revisao)
+        confirmar2(409, revisao=revisao)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"], revisao_manual)
+        nova = confirmar2(200, revisao=revisao_manual)["id"]
+        self.assertNotEqual(nova, revisao_manual)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"], nova)
+        # Conta independente: esgotar o orçamento de 12 operações sem executar o extrator.
+        for _ in range(12): analisar(400,valor=b"invalid",sessao=terceiro)
+        analisar(429,valor=b"invalid",sessao=terceiro)
 
     def test_orientacao_publica(self):
         titular, token = self.motorista()

@@ -33,9 +33,17 @@ public final class CrlvDigital extends ProcessoPdf {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public static Resultado extrair(byte[] pdf) throws IOException {
+        return extrair(pdf,CrlvDigital.class);
+    }
+
+    public static Resultado extrairCadastro(byte[] pdf) throws IOException {
+        return extrair(pdf,Cadastro.class);
+    }
+
+    private static Resultado extrair(byte[] pdf, Class<?> trabalhador) throws IOException {
         if (pdf.length > FormatoDocumento.LIMITE_BYTES) throw new IOException("Entrada excedida");
         if (!FormatoDocumento.ehPdf(pdf)) return new Resultado(Documento.NAO_RECONHECIDO, Map.of());
-        return JSON.readValue(processar(pdf, CrlvDigital.class), Resultado.class);
+        return JSON.readValue(processar(pdf, trabalhador), Resultado.class);
     }
 
     private static String chave(String texto) {
@@ -44,12 +52,16 @@ public final class CrlvDigital extends ProcessoPdf {
     }
 
     static Resultado interpretar(List<Trecho> blocos) {
+        return interpretar(blocos,EnumSet.allOf(Campo.class));
+    }
+
+    private static Resultado interpretar(List<Trecho> blocos, Set<Campo> permitidos) {
         if (blocos.isEmpty()) return new Resultado(Documento.SEM_TEXTO, Map.of());
         if (blocos.stream().map(b -> chave(b.texto())).noneMatch(t -> t.equals("CRLV-E") ||
             t.matches("CERTIFICADO DE REGISTRO E LICENCIAMENTO DE VEICULO( - DIGITAL)?")))
             return new Resultado(Documento.NAO_RECONHECIDO, Map.of());
         var campos = new EnumMap<Campo,Valor>(Campo.class);
-        for (Campo campo : Campo.values()) {
+        for (Campo campo : permitidos) {
             var valores = new ArrayList<String>();
             for (var b : blocos) {
                 String[] par = b.texto().split(":", 2);
@@ -81,11 +93,21 @@ public final class CrlvDigital extends ProcessoPdf {
     }
 
     public static void main(String[] args) throws IOException {
+        executar(EnumSet.allOf(Campo.class));
+    }
+
+    public static final class Cadastro {
+        public static void main(String[] args) throws IOException {
+            executar(EnumSet.of(Campo.PLACA,Campo.FABRICACAO));
+        }
+    }
+
+    private static void executar(Set<Campo> permitidos) throws IOException {
         var saida = System.out;
         System.setOut(System.err);
         Resultado resultado;
         try {
-            resultado = interpretar(TextoPdf.lerNoProcessoFilho(System.in.readNBytes(FormatoDocumento.LIMITE_BYTES+1)));
+            resultado = interpretar(TextoPdf.lerNoProcessoFilho(System.in.readNBytes(FormatoDocumento.LIMITE_BYTES+1)),permitidos);
         } catch (IOException | RuntimeException e) {
             resultado = new Resultado(Documento.ILEGIVEL,Map.of());
         }

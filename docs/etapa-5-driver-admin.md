@@ -200,3 +200,7 @@ Ao abrir Entrar, o app valida a sessão armazenada consultando o perfil. O prazo
 ## INT-001.1 — entrega de e-mail
 
 O modo padrão preserva o comportamento sem envios. A homologação habilita a verificação de e-mail e a recuperação pelo destino previamente verificado. [Configuração, contratos e testes manuais](homologacao-email.md)
+
+## DOC-001.2 — CRLV-e em homologação interna
+
+As consultas de veículos informam `X-FairGo-Crlv-Assistido: true|false` (`false` por padrão). Quando habilitado em loopback, `POST /api/driver/veiculos/crlv/analise` exige Bearer Driver e multipart `arquivo`, retornando `documento`, `placa`, `fabricacao`, `autenticidadeVerificada=false` e `prova` HMAC opaca vinculada ao titular. `PUT /api/driver/veiculos/{id}/crlv` possui dois modos distintos: (1) **modo assistido** (com `X-FairGo-Analise` e `X-FairGo-Revisao`), que confere a titularidade do veículo (`404` para terceiros antes de ler prova ou reextrair), valida a prova HMAC, reextrai o PDF (`422` se inconclusivo) e exige sob bloqueio `FOR UPDATE` ficha técnica salva, placa, ano identificado e revisão anterior (`409` em divergência ou revisão obsoleta); e (2) **modo manual legado** (sem `X-FairGo-Analise`), que permanece compatível mesmo com a análise desativada e grava a revisão sanitizada no Cofre sem extração textual — logo, nem todo anexo de CRLV registrado passou pelo extrator.

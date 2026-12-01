@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fairgo_driver/features/vehicles/vehicle.dart';
 
@@ -269,5 +270,116 @@ void main() {
       api.vehicle('fixture', id.replaceFirst('a', 'b')),
       throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 404)),
     );
+  });
+  test('disponibilidade documental desativada por padrão e atualizada por cabeçalho', () async {
+    expect(api.crlvAssisted, isFalse);
+    String? headerValue;
+    var analysisStatus = 404;
+    server.listen((req) async {
+      await req.drain<void>();
+      if (headerValue != null) {
+        req.response.headers.set('X-FairGo-Crlv-Assistido', headerValue);
+      }
+      if (req.uri.path.endsWith('/analise')) {
+        req.response.statusCode = analysisStatus;
+      } else {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write('[]');
+      }
+      await req.response.close();
+    });
+    await api.vehicles('fixture');
+    expect(api.crlvAssisted, isFalse);
+
+    headerValue = 'true';
+    await api.vehicles('fixture');
+    expect(api.crlvAssisted, isTrue);
+
+    headerValue = null;
+    await expectLater(
+      api.analyzePdf('fixture', Uint8List.fromList([37, 80, 68, 70])),
+      throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 404)),
+    );
+    expect(api.crlvAssisted, isFalse);
+
+    headerValue = 'true';
+    await api.vehicles('fixture');
+    expect(api.crlvAssisted, isTrue);
+    headerValue = 'false';
+    await api.vehicles('fixture');
+    expect(api.crlvAssisted, isFalse);
+  });
+  test('timeout documental separado do convencional e sem repetição automática de upload', () async {
+    const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    final pdf = Uint8List.fromList([37, 80, 68, 70]);
+    final vehicle = Vehicle(id, 'ABC1D23', 'PENDENTE', null, 'rev-1');
+    var calls = 0;
+    var hang = false;
+    server.listen((req) async {
+      calls++;
+      final raw = await req.fold<List<int>>([], (a, b) => a..addAll(b));
+      if (hang) return;
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      req.response.headers.contentType = ContentType.json;
+      if (req.uri.path.endsWith('/analise')) {
+        expect(ascii.decode(raw, allowInvalid: true), contains('crlv.pdf'));
+        req.response.write(jsonEncode({'documento': 'CRLV', 'prova': 'ok'}));
+      } else if (req.uri.path.endsWith('/crlv')) {
+        expect(req.headers.value('X-FairGo-Analise'), 'ok');
+        expect(req.headers.value('X-FairGo-Revisao'), 'rev-1');
+        req.response.write(jsonEncode({'id': id}));
+      } else {
+        req.response.write('[]');
+      }
+      await req.response.close();
+    });
+    final custom = DriverApi(
+      api.config,
+      timeout: const Duration(milliseconds: 100),
+      documentTimeout: const Duration(milliseconds: 2000),
+    );
+    await expectLater(
+      custom.vehicles('fixture'),
+      throwsA(
+        isA<DriverFailure>().having(
+          (e) => e.message,
+          'mensagem',
+          contains('demorou para responder'),
+        ),
+      ),
+    );
+    expect(calls, 1);
+
+    final preview = await custom.analyzePdf('fixture', pdf);
+    expect(preview['prova'], 'ok');
+    expect(calls, 2);
+
+    await custom.attachPdf('fixture', vehicle, pdf, 'ok');
+    expect(calls, 3);
+
+    hang = true;
+    await expectLater(
+      custom.analyzePdf('fixture', pdf),
+      throwsA(
+        isA<DriverFailure>().having(
+          (e) => e.message,
+          'mensagem',
+          contains('demorou para responder'),
+        ),
+      ),
+    );
+    expect(calls, 4);
+
+    await expectLater(
+      custom.attachPdf('fixture', vehicle, pdf, 'ok'),
+      throwsA(
+        isA<DriverFailure>().having(
+          (e) => e.message,
+          'mensagem',
+          contains('demorou para responder'),
+        ),
+      ),
+    );
+    expect(calls, 5);
   });
 }

@@ -39,7 +39,16 @@ class _VehiclesState extends State<VehiclesPage> {
   @override
   void initState() {
     super.initState();
+    for (final c in [year, doors, city]) {
+      c.addListener(_onFormChanged);
+    }
     run(list);
+  }
+
+  void _onFormChanged() {
+    if (mounted && view == _View.detail && !busy) {
+      setState(() {});
+    }
   }
 
   Future<void> run(Future<void> Function() operation) async {
@@ -63,7 +72,172 @@ class _VehiclesState extends State<VehiclesPage> {
     }
   }
 
+  Uint8List? pdf;
+  String? filename;
+  Map<String, dynamic>? preview;
+
+  void discard() {
+    if (view == _View.create && plate.text == preview?['placa']?['texto']) {
+      plate.clear();
+    }
+    if (view == _View.detail &&
+        selected?.data == null &&
+        year.text == preview?['fabricacao']?['numero']?.toString()) {
+      year.clear();
+    }
+    pdf = null;
+    filename = null;
+    preview = null;
+  }
+
+  Future<void> pick() async {
+    final Map<String, dynamic>? file;
+    try {
+      file = await const MethodChannel('br.fairgo.driver/pdf')
+          .invokeMapMethod<String, dynamic>('select');
+    } on PlatformException catch (error) {
+      notice = error.code == 'size'
+          ? 'O limite é 4 MiB.'
+          : 'Falha ao abrir o documento.';
+      return;
+    }
+    if (file == null || !mounted) return;
+    final name = file['nome'] as String;
+    final bytes = file['bytes'] as Uint8List;
+    discard();
+    final result = await widget.api.analyzePdf(widget.token, bytes);
+    if (!mounted) return;
+    filename = name;
+    pdf = bytes;
+    preview = result;
+    if (view == _View.detail &&
+        selected?.data == null &&
+        year.text.isEmpty &&
+        result['fabricacao']['numero'] != null) {
+      year.text = result['fabricacao']['numero'].toString();
+    }
+    if (view == _View.create && result['placa']['estado'] == 'IDENTIFICADO') {
+      plate.text = result['placa']['texto'] as String;
+    }
+  }
+
+  bool get hasUnsavedChanges {
+    if (view != _View.detail || selected == null) return false;
+    final d = selected!.data;
+    if (d == null) {
+      return year.text.isNotEmpty ||
+          doors.text.isNotEmpty ||
+          city.text.isNotEmpty ||
+          air != null;
+    }
+    return year.text != d.year.toString() ||
+        doors.text != d.doors.toString() ||
+        city.text != d.city ||
+        air != d.air;
+  }
+
+  Future<void> attach() async {
+    if (selected?.data == null || hasUnsavedChanges || discrepancy != null) {
+      return;
+    }
+    final v = selected!;
+    try {
+      await widget.api.attachPdf(
+        widget.token,
+        v,
+        pdf!,
+        preview!['prova'] as String,
+      );
+    } on DriverFailure catch (e) {
+      if (e.status == 401) rethrow;
+      if (!mounted) return;
+      discard();
+      view = _View.list;
+      items = null;
+      try {
+        await detail(v.id);
+        notice =
+            '${e.message} Confira a revisão antes de selecionar novamente.';
+      } on DriverFailure catch (refreshError) {
+        if (refreshError.status == 401) rethrow;
+        notice =
+            '${e.message} Atualize a lista e confira a revisão antes de selecionar novamente.';
+      }
+      return;
+    }
+    if (!mounted) return;
+    discard();
+    view = _View.list;
+    items = null;
+    await detail(v.id);
+    notice = 'Revisão do CRLV atualizada.';
+  }
+
+  String? get discrepancy {
+    final p = preview;
+    if (p == null) return null;
+    if (p['documento'] != 'CRLV') {
+      return switch (p['documento']) {
+        'SEM_TEXTO' => 'PDF sem camada de texto. Use o cadastro manual.',
+        'ILEGIVEL' => 'PDF ilegível ou protegido. Selecione outro arquivo.',
+        _ => 'CRLV-e não reconhecido. Use o cadastro manual.',
+      };
+    }
+    if (p['placa']['estado'] != 'IDENTIFICADO' ||
+        ['INVALIDO', 'AMBIGUO'].contains(p['fabricacao']['estado'])) {
+      return 'Dados inconclusivos. Selecione outro PDF ou prossiga manualmente.';
+    }
+    if (view == _View.detail && selected!.plate != p['placa']['texto']) {
+      return 'A placa do documento diverge da placa cadastrada.';
+    }
+    if (view == _View.detail && hasUnsavedChanges) {
+      return 'Há alterações técnicas não salvas. Salve e confira os dados antes de confirmar o anexo.';
+    }
+    if (view == _View.detail && selected!.data == null) {
+      return 'Salve e confira os dados técnicos antes de confirmar o anexo.';
+    }
+    if (view == _View.detail &&
+        p['fabricacao']['numero'] != null &&
+        selected!.data!.year != p['fabricacao']['numero']) {
+      return 'O ano identificado diverge do cadastro. Confira os dados antes de anexar.';
+    }
+    return null;
+  }
+
+  List<Widget> documentActions() {
+    if (!widget.api.crlvAssisted) return const [];
+    return [
+      TextButton(
+        onPressed: busy ? null : () => run(pick),
+        child: Text(
+          pdf == null ? 'Selecionar CRLV-e (PDF até 4 MiB)' : 'Substituir PDF',
+        ),
+      ),
+      if (filename != null) Text(filename!),
+      if (preview != null)
+        Text(
+          "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
+        ),
+      if (discrepancy != null) Text(discrepancy!),
+      if (pdf != null)
+        TextButton(
+          onPressed: busy ? null : () => setState(discard),
+          child: const Text('Cancelar documento'),
+        ),
+      if (view == _View.detail &&
+          preview?['documento'] == 'CRLV' &&
+          discrepancy == null &&
+          selected?.data != null &&
+          !hasUnsavedChanges)
+        OutlinedButton(
+          onPressed: busy ? null : () => run(attach),
+          child: const Text('Confirmar anexo do CRLV-e'),
+        ),
+    ];
+  }
+
   Future<void> list() async {
+    discard();
     view = _View.list;
     items = null;
     selected = null;
@@ -73,6 +247,7 @@ class _VehiclesState extends State<VehiclesPage> {
   Future<void> detail(String id) async {
     final v = await widget.api.vehicle(widget.token, id);
     if (!mounted) return;
+    if (!widget.api.crlvAssisted) discard();
     selected = v;
     year.text = v.data?.year.toString() ?? '';
     doors.text = v.data?.doors.toString() ?? '';
@@ -111,6 +286,9 @@ class _VehiclesState extends State<VehiclesPage> {
     view = _View.list;
     items = null;
     await detail(id);
+    if (mounted && preview != null && selected?.data == null) {
+      year.text = preview!['fabricacao']['numero']?.toString() ?? '';
+    }
   }
 
   Future<void> save() async {
@@ -226,6 +404,7 @@ class _VehiclesState extends State<VehiclesPage> {
                     child: const Text('Atualizar lista'),
                   ),
                 ] else if (view == _View.create) ...[
+                  ...documentActions(),
                   TextField(
                     controller: plate,
                     enabled: !busy,
@@ -253,6 +432,7 @@ class _VehiclesState extends State<VehiclesPage> {
                         ? 'CRLV ainda não anexado'
                         : 'CRLV anexado',
                   ),
+                  ...documentActions(),
                   if (selected!.data == null)
                     const Text('Dados técnicos ainda não informados.'),
                   const SizedBox(height: 12),

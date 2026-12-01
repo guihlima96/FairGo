@@ -3,6 +3,7 @@ package br.fairgo;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.*;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.dao.DuplicateKeyException;
@@ -22,6 +23,7 @@ class CadastroVeiculoDriver {
 
     private final CadastroCompartilhado cadastros;
     private final JdbcTemplate db;
+    private final AnaliseCrlvDriver analise;
     private static final String CONSULTA = """
             SELECT v.id,v.placa,v.situacao,d.portas,d.ar_condicionado,d.ano_fabricacao,d.municipio,c.id AS crlv
             FROM veiculos v LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
@@ -33,9 +35,15 @@ class CadastroVeiculoDriver {
             new Dados(rs.getInt("portas"), rs.getBoolean("ar_condicionado"),rs.getInt("ano_fabricacao"),
                     rs.getString("municipio")), rs.getObject("crlv",UUID.class));
 
-    CadastroVeiculoDriver(CadastroCompartilhado cadastros, JdbcTemplate db) {
+    CadastroVeiculoDriver(CadastroCompartilhado cadastros, JdbcTemplate db, AnaliseCrlvDriver analise) {
         this.cadastros = cadastros;
         this.db = db;
+        this.analise = analise;
+    }
+
+    @ModelAttribute
+    void cabecalhoAnalise(HttpServletResponse res) {
+        res.setHeader(AnaliseCrlvDriver.CABECALHO_DISPONIVEL, Boolean.toString(analise.ativo()));
     }
 
     @PostMapping("/veiculos")
