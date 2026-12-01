@@ -22,11 +22,11 @@ def sql(statement):
     return subprocess.check_output(args, text=True).strip()
 
 
-def call(path, status, data=None, method="GET", token=TOKEN, content_type="application/json", extra_headers=None):
+def call(path, status, data=None, method="GET", token=TOKEN, content_type="application/json"):
     return request("/api/admin/" + path, status, data, method, token, content_type)
 
 
-def request(path, status, data=None, method="GET", token=None, content_type="application/json"):
+def request(path, status, data=None, method="GET", token=None, content_type="application/json", extra_headers=None):
     headers = {"Content-Type": content_type, **(extra_headers or {})}
     if token:
         headers["Authorization"] = "Bearer " + token

@@ -53,7 +53,7 @@ class AnaliseCrlvDriver {
 
     private Previa interpretar(String titular, byte[] bytes) {
         try {
-            var r=CrlvDigital.extrair(bytes);
+            var r=CrlvDigital.extrairCadastro(bytes);
             var ausente=new Valor(Estado.AUSENTE,null,null);
             var placa=r.campos().getOrDefault(Campo.PLACA,ausente);
             var ano=r.campos().getOrDefault(Campo.FABRICACAO,ausente);

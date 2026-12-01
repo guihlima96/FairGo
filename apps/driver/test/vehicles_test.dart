@@ -4,6 +4,7 @@ import 'package:fairgo_driver/features/vehicles/vehicle.dart';
 import 'package:fairgo_driver/features/vehicles/vehicles_page.dart';
 import 'package:fairgo_driver/shared/input_mask.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'driver_api_test.dart' show TestConfig;
@@ -15,6 +16,16 @@ class VehiclesApi extends DriverApi {
   Vehicle? saved;
   bool uncertain = false, expired = false;
   int posts = 0;
+  @override
+  Future<Map<String, dynamic>> analyzePdf(
+    String token,
+    Uint8List bytes,
+  ) async => {
+    'documento': 'CRLV',
+    'placa': {'estado': 'IDENTIFICADO', 'texto': 'ABC1234'},
+    'fabricacao': {'estado': 'IDENTIFICADO', 'numero': 2020},
+    'prova': 'fixture',
+  };
   @override
   Future<List<Vehicle>> vehicles(String token) async => [?saved];
   @override
@@ -35,6 +46,63 @@ class VehiclesApi extends DriverApi {
 }
 
 void main() {
+  testWidgets('seletor, cancelamento, troca, prévia e ano para conferência', (
+    t,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('br.fairgo.driver/pdf');
+    String? filename;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => filename == null
+          ? null
+          : {
+              'nome': filename,
+              'bytes': Uint8List.fromList([37, 80, 68, 70]),
+            },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final api = VehiclesApi();
+    await t.pumpWidget(
+      MaterialApp(
+        home: VehiclesPage(
+          api: api,
+          token: 'fixture',
+          back: () {},
+          expired: () async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final w = find.text(label);
+      await t.ensureVisible(w);
+      await t.tap(w);
+      await t.pumpAndSettle();
+    }
+
+    await tap('Adicionar veículo');
+    const pick = 'Selecionar CRLV-e (PDF até 4 MiB)';
+    await tap(pick);
+    expect(find.text('Cancelar documento'), findsNothing);
+    filename = 'a.pdf';
+    await tap(pick);
+    expect(find.text('a.pdf'), findsOneWidget);
+    filename = 'b.pdf';
+    await tap('Substituir PDF');
+    expect(find.text('b.pdf'), findsOneWidget);
+    await tap('Cancelar documento');
+    expect(find.text('b.pdf'), findsNothing);
+    await tap(pick);
+    expect(api.posts, 0);
+    await tap('Cadastrar placa');
+    expect(api.saved!.plate, 'ABC1234');
+    expect(
+      t.widget<TextField>(find.byType(TextField).first).controller!.text,
+      '2020',
+    );
+  });
   test('máscara e limites', () {
     final mask = DigitMask('###-####', plate: true);
     TextEditingValue value(String s, int offset) => TextEditingValue(
