@@ -111,6 +111,7 @@ class RecuperacaoDriverTest {
         var limitado = new DerivacaoLimitada(new EncoderTeste() {
             public String encode(CharSequence senha) {
                 assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                if (!"ocupar".contentEquals(senha)) return "novo";
                 entrada.countDown();
                 try { assertTrue(liberar.await(10,TimeUnit.SECONDS)); }
                 catch (InterruptedException e) { throw new AssertionError(e); }
@@ -118,20 +119,32 @@ class RecuperacaoDriverTest {
             }
         },1);
         var reset = new RecuperacaoDriver(db,transacao(),limitado);
+        var tentativas = new TentativasDriver(null,null,null) {
+            @Override void limitarOrigem(String chave,int maximo) {}
+        };
+        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null);
+        String outroEmail = UUID.randomUUID()+"@example.invalid";
+        String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
+        var cadastro = new ContaDriver.Cadastro("Teste",cpf,"11999990000",outroEmail,"teste1234");
         var pool = Executors.newSingleThreadExecutor();
         try {
-            var ocupante = pool.submit(() -> limitado.encode("fixture"));
+            var ocupante = pool.submit(() -> limitado.encode("ocupar"));
             assertTrue(entrada.await(10,TimeUnit.SECONDS));
+            assertThrows(DerivacaoLimitada.Saturada.class, () -> contas.cadastrar(cadastro,requisicao()));
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM usuarios WHERE email=?",Integer.class,outroEmail));
             assertFalse(reset.redefinir("invalido","teste"));
             assertThrows(DerivacaoLimitada.Saturada.class, () -> reset.redefinir(token,"teste"));
             assertEquals("fixture",db.queryForObject("SELECT senha_hash FROM contas_driver WHERE usuario_id=?",String.class,titular));
             assertEquals(1,db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",Integer.class,titular));
             liberar.countDown();
             ocupante.get(10,TimeUnit.SECONDS);
+            assertNotNull(contas.cadastrar(cadastro,requisicao()).id());
             assertTrue(reset.redefinir(token,"teste"));
             assertFalse(reset.redefinir(token,"teste"));
         } finally {
             liberar.countDown(); pool.shutdownNow();
+            db.update("DELETE FROM contas_driver WHERE usuario_id IN (SELECT id FROM usuarios WHERE email=?)",outroEmail);
+            db.update("DELETE FROM usuarios WHERE email=?",outroEmail);
             db.update("DELETE FROM sessoes_driver WHERE usuario_id=?", titular);
         }
     }
@@ -156,6 +169,11 @@ class RecuperacaoDriverTest {
         assertEquals("fixture",db.queryForObject("SELECT senha_hash FROM contas_driver WHERE usuario_id=?",String.class,titular));
     }
 
+    private HttpServletRequest requisicao() {
+        return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class}, (proxy,metodo,args) -> "127.0.0.1");
+    }
+
     @Test void loginReconfereHashDepoisDeRedefinicaoEUsaFicticioParaAusente() {
         verificar();
         String token = servico.emitir(titular,PRAZO_TESTE).orElseThrow().token();
@@ -177,8 +195,7 @@ class RecuperacaoDriverTest {
             @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }
         };
         var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null);
-        var req = (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{HttpServletRequest.class}, (proxy,metodo,args) -> "127.0.0.1");
+        var req = requisicao();
         for (var login : List.of(new ContaDriver.Login(email,"antiga"),
                 new ContaDriver.Login(UUID.randomUUID().toString(),"ausente"))) {
             var falha = assertThrows(ResponseStatusException.class, () -> contas.entrar(login,req));
