@@ -2,7 +2,7 @@
 
 ## Decisão e escopo
 
-O FairGo evolui como um **monólito modular**. Admin, Driver e Passenger são frentes do produto. A base após a PR #19 (`9efa32b`) tem um backend Java 17 com Spring Boot 3.5.7, um artefato Maven e um banco PostgreSQL. Os fluxos da aplicação ficam em `br.fairgo`; o núcleo documental ocupa o subpacote `br.fairgo.documentos`. Os limites descritos abaixo orientam mudanças incrementais dentro dessa aplicação.
+O FairGo evolui como um **monólito modular**. Admin, Driver e Passenger são frentes do produto. A base após a PR #19 (`9efa32b`) tem um backend Java 25 com Spring Boot 3.5.7, um artefato Maven e um banco PostgreSQL. Os fluxos da aplicação ficam em `br.fairgo`; o núcleo documental ocupa o subpacote `br.fairgo.documentos`. Os limites descritos abaixo orientam mudanças incrementais dentro dessa aplicação.
 
 | Frente | Implementação na base de referência | Evolução prevista |
 |---|---|---|
