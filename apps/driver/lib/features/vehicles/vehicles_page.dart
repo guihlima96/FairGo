@@ -39,7 +39,16 @@ class _VehiclesState extends State<VehiclesPage> {
   @override
   void initState() {
     super.initState();
+    for (final c in [year, doors, city]) {
+      c.addListener(_onFormChanged);
+    }
     run(list);
+  }
+
+  void _onFormChanged() {
+    if (mounted && view == _View.detail && !busy) {
+      setState(() {});
+    }
   }
 
   Future<void> run(Future<void> Function() operation) async {
@@ -93,11 +102,13 @@ class _VehiclesState extends State<VehiclesPage> {
       return;
     }
     if (file == null || !mounted) return;
+    final name = file['nome'] as String;
+    final bytes = file['bytes'] as Uint8List;
     discard();
-    filename = file['nome'] as String;
-    pdf = file['bytes'] as Uint8List;
-    final result = await widget.api.analyzePdf(widget.token, pdf!);
+    final result = await widget.api.analyzePdf(widget.token, bytes);
     if (!mounted) return;
+    filename = name;
+    pdf = bytes;
     preview = result;
     if (view == _View.detail &&
         selected?.data == null &&
@@ -110,7 +121,25 @@ class _VehiclesState extends State<VehiclesPage> {
     }
   }
 
+  bool get hasUnsavedChanges {
+    if (view != _View.detail || selected == null) return false;
+    final d = selected!.data;
+    if (d == null) {
+      return year.text.isNotEmpty ||
+          doors.text.isNotEmpty ||
+          city.text.isNotEmpty ||
+          air != null;
+    }
+    return year.text != d.year.toString() ||
+        doors.text != d.doors.toString() ||
+        city.text != d.city ||
+        air != d.air;
+  }
+
   Future<void> attach() async {
+    if (selected?.data == null || hasUnsavedChanges || discrepancy != null) {
+      return;
+    }
     final v = selected!;
     try {
       await widget.api.attachPdf(
@@ -125,8 +154,15 @@ class _VehiclesState extends State<VehiclesPage> {
       discard();
       view = _View.list;
       items = null;
-      await detail(v.id);
-      notice = '${e.message} Confira a revisão antes de selecionar novamente.';
+      try {
+        await detail(v.id);
+        notice =
+            '${e.message} Confira a revisão antes de selecionar novamente.';
+      } on DriverFailure catch (refreshError) {
+        if (refreshError.status == 401) rethrow;
+        notice =
+            '${e.message} Atualize a lista e confira a revisão antes de selecionar novamente.';
+      }
       return;
     }
     if (!mounted) return;
@@ -154,8 +190,13 @@ class _VehiclesState extends State<VehiclesPage> {
     if (view == _View.detail && selected!.plate != p['placa']['texto']) {
       return 'A placa do documento diverge da placa cadastrada.';
     }
+    if (view == _View.detail && hasUnsavedChanges) {
+      return 'Há alterações técnicas não salvas. Salve e confira os dados antes de confirmar o anexo.';
+    }
+    if (view == _View.detail && selected!.data == null) {
+      return 'Salve e confira os dados técnicos antes de confirmar o anexo.';
+    }
     if (view == _View.detail &&
-        selected?.data != null &&
         p['fabricacao']['numero'] != null &&
         selected!.data!.year != p['fabricacao']['numero']) {
       return 'O ano identificado diverge do cadastro. Confira os dados antes de anexar.';
@@ -163,33 +204,37 @@ class _VehiclesState extends State<VehiclesPage> {
     return null;
   }
 
-  List<Widget> documentActions() => [
-    TextButton(
-      onPressed: busy ? null : () => run(pick),
-      child: Text(
-        pdf == null ? 'Selecionar CRLV-e (PDF até 4 MiB)' : 'Substituir PDF',
-      ),
-    ),
-    if (filename != null) Text(filename!),
-    if (preview != null)
-      Text(
-        "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
-      ),
-    if (discrepancy != null) Text(discrepancy!),
-    if (pdf != null)
+  List<Widget> documentActions() {
+    if (!widget.api.crlvAssisted) return const [];
+    return [
       TextButton(
-        onPressed: busy ? null : () => setState(discard),
-        child: const Text('Cancelar documento'),
+        onPressed: busy ? null : () => run(pick),
+        child: Text(
+          pdf == null ? 'Selecionar CRLV-e (PDF até 4 MiB)' : 'Substituir PDF',
+        ),
       ),
-    if (view == _View.detail &&
-        preview?['documento'] == 'CRLV' &&
-        discrepancy == null &&
-        selected?.data != null)
-      OutlinedButton(
-        onPressed: busy ? null : () => run(attach),
-        child: const Text('Confirmar anexo do CRLV-e'),
-      ),
-  ];
+      if (filename != null) Text(filename!),
+      if (preview != null)
+        Text(
+          "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
+        ),
+      if (discrepancy != null) Text(discrepancy!),
+      if (pdf != null)
+        TextButton(
+          onPressed: busy ? null : () => setState(discard),
+          child: const Text('Cancelar documento'),
+        ),
+      if (view == _View.detail &&
+          preview?['documento'] == 'CRLV' &&
+          discrepancy == null &&
+          selected?.data != null &&
+          !hasUnsavedChanges)
+        OutlinedButton(
+          onPressed: busy ? null : () => run(attach),
+          child: const Text('Confirmar anexo do CRLV-e'),
+        ),
+    ];
+  }
 
   Future<void> list() async {
     discard();
@@ -202,6 +247,7 @@ class _VehiclesState extends State<VehiclesPage> {
   Future<void> detail(String id) async {
     final v = await widget.api.vehicle(widget.token, id);
     if (!mounted) return;
+    if (!widget.api.crlvAssisted) discard();
     selected = v;
     year.text = v.data?.year.toString() ?? '';
     doors.text = v.data?.doors.toString() ?? '';

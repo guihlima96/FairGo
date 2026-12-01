@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/features/vehicles/vehicle.dart';
@@ -12,10 +14,15 @@ import 'driver_api_test.dart' show TestConfig;
 const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
 class VehiclesApi extends DriverApi {
-  VehiclesApi() : super(TestConfig(Uri.parse('https://example.invalid/')));
+  VehiclesApi({bool assisted = true})
+    : super(TestConfig(Uri.parse('https://example.invalid/'))) {
+    crlvAssisted = assisted;
+  }
   Vehicle? saved;
-  bool uncertain = false, expired = false;
-  int posts = 0, attachments = 0;
+  bool uncertain = false, expired = false, offlineRefresh = false;
+  DriverFailure? analyzeError, attachError;
+  Completer<void>? attachGate;
+  int posts = 0, analyses = 0, attachments = 0;
   @override
   Future<void> attachPdf(
     String token,
@@ -24,21 +31,26 @@ class VehiclesApi extends DriverApi {
     String proof,
   ) async {
     attachments++;
-    if (expired) throw const DriverFailure('Sessão encerrada', 401);
+    if (attachGate != null) await attachGate!.future;
+    if (expired) throw const DriverFailure('Sessão encerrada.', 401);
+    if (attachError != null) throw attachError!;
     saved = Vehicle(v.id, v.plate, 'PENDENTE', v.data, 'revisao-ficticia');
     if (uncertain) throw const DriverFailure('Resultado incerto');
   }
 
   @override
-  Future<Map<String, dynamic>> analyzePdf(
-    String token,
-    Uint8List bytes,
-  ) async => {
-    'documento': 'CRLV',
-    'placa': {'estado': 'IDENTIFICADO', 'texto': 'ABC1234'},
-    'fabricacao': {'estado': 'IDENTIFICADO', 'numero': 2020},
-    'prova': 'fixture',
-  };
+  Future<Map<String, dynamic>> analyzePdf(String token, Uint8List bytes) async {
+    analyses++;
+    if (expired) throw const DriverFailure('Sessão encerrada.', 401);
+    if (analyzeError != null) throw analyzeError!;
+    return {
+      'documento': 'CRLV',
+      'placa': {'estado': 'IDENTIFICADO', 'texto': 'ABC1234'},
+      'fabricacao': {'estado': 'IDENTIFICADO', 'numero': 2020},
+      'prova': 'fixture',
+    };
+  }
+
   @override
   Future<List<Vehicle>> vehicles(String token) async => [?saved];
   @override
@@ -51,10 +63,19 @@ class VehiclesApi extends DriverApi {
   }
 
   @override
-  Future<Vehicle> vehicle(String token, String id) async => saved!;
+  Future<Vehicle> vehicle(String token, String id) async {
+    if (offlineRefresh) {
+      offlineRefresh = false;
+      throw const DriverFailure(
+        'Sem conexão com o servidor. Confira a rede ou o cabo USB.',
+      );
+    }
+    return saved!;
+  }
+
   @override
   Future<void> saveVehicle(String token, String id, VehicleData data) async {
-    saved = Vehicle(id, saved!.plate, 'PENDENTE', data, null);
+    saved = Vehicle(id, saved!.plate, 'PENDENTE', data, saved?.crlv);
   }
 }
 
@@ -293,4 +314,336 @@ void main() {
     await t.pumpAndSettle();
     expect(expired, isTrue);
   });
+  testWidgets(
+    'funcionalidade desativada oculta análise e preserva cadastro manual',
+    (t) async {
+      final api = VehiclesApi(assisted: false);
+      expect(api.crlvAssisted, isFalse);
+      await t.pumpWidget(
+        MaterialApp(
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Adicionar veículo'));
+      await t.pumpAndSettle();
+      expect(find.text('Selecionar CRLV-e (PDF até 4 MiB)'), findsNothing);
+      await t.enterText(find.byType(TextField), 'ABC1234');
+      await t.tap(find.text('Cadastrar placa'));
+      await t.pumpAndSettle();
+      expect(find.text('Selecionar CRLV-e (PDF até 4 MiB)'), findsNothing);
+      expect(find.text('Confirmar anexo do CRLV-e'), findsNothing);
+
+      await t.enterText(
+        find.widgetWithText(TextField, 'Ano de fabricação'),
+        '2020',
+      );
+      await t.enterText(
+        find.widgetWithText(TextField, 'Quantidade de portas'),
+        '4',
+      );
+      await t.enterText(
+        find.widgetWithText(TextField, 'Código do município (7 dígitos)'),
+        '0000002',
+      );
+      await t.tap(find.byType(DropdownButtonFormField<bool>));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sim').last);
+      await t.pumpAndSettle();
+      final salvar = find.text('Salvar dados técnicos');
+      await t.ensureVisible(salvar);
+      await t.tap(salvar);
+      await t.pumpAndSettle();
+      expect(api.saved?.data?.year, 2020);
+      expect(find.text('Dados atualizados.'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'formulário não salvo impede confirmação e orienta salvar antes de anexar',
+    (t) async {
+      const channel = MethodChannel('br.fairgo.driver/pdf');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'nome': 'crlv.pdf',
+          'bytes': Uint8List.fromList([37, 80, 68, 70]),
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final api = VehiclesApi()
+        ..saved = Vehicle(
+          id,
+          'ABC1234',
+          'PENDENTE',
+          const VehicleData(2020, 4, true, '0000002'),
+          null,
+        );
+      await t.pumpWidget(
+        MaterialApp(
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final w = find.text(label);
+        if (w.evaluate().isEmpty) {
+          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.pumpAndSettle();
+        }
+        for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
+          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.ensureVisible(w);
+        await t.tap(w);
+        await t.pumpAndSettle();
+      }
+
+      Future<void> scrollTop() async {
+        await t.drag(find.byType(ListView), const Offset(0, 400));
+        await t.pumpAndSettle();
+      }
+
+      await tap('ABC1234');
+      await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+      expect(find.text('Confirmar anexo do CRLV-e'), findsOneWidget);
+
+      await t.enterText(
+        find.widgetWithText(TextField, 'Quantidade de portas'),
+        '2',
+      );
+      await t.pump();
+      expect(find.text('Confirmar anexo do CRLV-e'), findsNothing);
+      expect(
+        find.text(
+          'Há alterações técnicas não salvas. Salve e confira os dados antes de confirmar o anexo.',
+        ),
+        findsOneWidget,
+      );
+
+      await t.enterText(
+        find.widgetWithText(TextField, 'Ano de fabricação'),
+        '2021',
+      );
+      await t.pump();
+      await tap('Salvar dados técnicos');
+      await scrollTop();
+      expect(find.text('Confirmar anexo do CRLV-e'), findsNothing);
+      expect(
+        find.text(
+          'O ano identificado diverge do cadastro. Confira os dados antes de anexar.',
+        ),
+        findsOneWidget,
+      );
+
+      await t.enterText(
+        find.widgetWithText(TextField, 'Ano de fabricação'),
+        '2020',
+      );
+      await t.pump();
+      expect(find.text('Confirmar anexo do CRLV-e'), findsNothing);
+      expect(
+        find.text(
+          'Há alterações técnicas não salvas. Salve e confira os dados antes de confirmar o anexo.',
+        ),
+        findsOneWidget,
+      );
+
+      await tap('Salvar dados técnicos');
+      await scrollTop();
+      expect(api.saved?.data?.doors, 2);
+      expect(find.text('Confirmar anexo do CRLV-e'), findsOneWidget);
+      await tap('Confirmar anexo do CRLV-e');
+      expect(api.attachments, 1);
+      expect(find.text('Revisão do CRLV atualizada.'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'revisão obsoleta, confirmações concorrentes e revogação documental',
+    (t) async {
+      const channel = MethodChannel('br.fairgo.driver/pdf');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'nome': 'crlv.pdf',
+          'bytes': Uint8List.fromList([37, 80, 68, 70]),
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      var revoked = 0;
+      final gate = Completer<void>();
+      final api = VehiclesApi()
+        ..attachGate = gate
+        ..attachError = const DriverFailure(
+          'Documento, revisão ou dados divergentes. Consulte o veículo.',
+          409,
+        )
+        ..saved = Vehicle(
+          id,
+          'ABC1234',
+          'PENDENTE',
+          const VehicleData(2020, 4, true, '0000002'),
+          null,
+        );
+      await t.pumpWidget(
+        MaterialApp(
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {
+              revoked++;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final w = find.text(label);
+        if (w.evaluate().isEmpty) {
+          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.pumpAndSettle();
+        }
+        for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
+          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.ensureVisible(w);
+        await t.tap(w);
+        await t.pumpAndSettle();
+      }
+
+      await tap('ABC1234');
+      await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+      // Outra operação já gravou uma revisão no servidor enquanto o formulário estava aberto.
+      api.saved = Vehicle(
+        id,
+        'ABC1234',
+        'PENDENTE',
+        const VehicleData(2020, 4, true, '0000002'),
+        'rev-concorrente',
+      );
+      final confirm = t
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Confirmar anexo do CRLV-e'),
+          )
+          .onPressed!;
+      confirm();
+      confirm();
+      await t.pump();
+      expect(api.attachments, 1);
+      gate.complete();
+      await t.pumpAndSettle();
+      expect(api.attachments, 1);
+      expect(find.text('CRLV anexado'), findsOneWidget);
+      expect(
+        find.textContaining('Confira a revisão antes de selecionar novamente.'),
+        findsOneWidget,
+      );
+
+      // Revogação de sessão na confirmação e na análise.
+      api
+        ..attachGate = null
+        ..attachError = null;
+      await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+      api.expired = true;
+      await tap('Confirmar anexo do CRLV-e');
+      expect(revoked, 1);
+
+      await tap('Substituir PDF');
+      expect(revoked, 2);
+    },
+  );
+  testWidgets(
+    'timeout documental sem reenvio e recuperação após desconexão na resposta',
+    (t) async {
+      const channel = MethodChannel('br.fairgo.driver/pdf');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'nome': 'crlv.pdf',
+          'bytes': Uint8List.fromList([37, 80, 68, 70]),
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final api = VehiclesApi()
+        ..analyzeError = const DriverFailure(
+          'O servidor demorou para responder. Tente novamente.',
+        )
+        ..saved = Vehicle(
+          id,
+          'ABC1234',
+          'APROVADO',
+          const VehicleData(2020, 4, true, '0000002'),
+          null,
+        );
+      await t.pumpWidget(
+        MaterialApp(
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final w = find.text(label);
+        if (w.evaluate().isEmpty) {
+          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.pumpAndSettle();
+        }
+        for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
+          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.ensureVisible(w);
+        await t.tap(w);
+        await t.pumpAndSettle();
+      }
+
+      await tap('ABC1234');
+      await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+      expect(api.analyses, 1);
+      expect(find.text('Cancelar documento'), findsNothing);
+      expect(find.textContaining('demorou para responder'), findsOneWidget);
+
+      api
+        ..analyzeError = null
+        ..uncertain = true
+        ..offlineRefresh = true;
+      await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+      await tap('Confirmar anexo do CRLV-e');
+      expect(api.attachments, 1);
+      expect(
+        find.textContaining(
+          'Atualize a lista e confira a revisão antes de selecionar novamente.',
+        ),
+        findsOneWidget,
+      );
+
+      await tap('Atualizar lista');
+      await tap('ABC1234');
+      expect(api.attachments, 1);
+      expect(find.text('CRLV anexado'), findsOneWidget);
+      expect(find.text('Situação cadastral: PENDENTE'), findsOneWidget);
+    },
+  );
 }

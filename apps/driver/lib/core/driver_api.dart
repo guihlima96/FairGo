@@ -30,9 +30,14 @@ class Grant {
 }
 
 class DriverApi {
-  DriverApi(this.config, {this.timeout = const Duration(seconds: 20)});
-  final Duration timeout;
+  DriverApi(
+    this.config, {
+    this.timeout = const Duration(seconds: 20),
+    this.documentTimeout = const Duration(seconds: 45),
+  });
+  final Duration timeout, documentTimeout;
   final DriverApiConfig config;
+  bool crlvAssisted = false;
 
   Future<Map<String, dynamic>> _request(
     String method,
@@ -99,6 +104,8 @@ class DriverApi {
         request.add(utf8.encode(jsonEncode(body)));
       }
       final response = await request.close();
+      final assisted = response.headers.value('x-fairgo-crlv-assistido');
+      if (assisted != null) crlvAssisted = assisted == 'true';
       if (expected != null) {
         if (response.statusCode == expected) {
           if (!readJson) return <String, dynamic>{};
@@ -111,6 +118,13 @@ class DriverApi {
         }
         final status = response.statusCode;
         if (pdf != null) {
+          if (status == 404 && path == 'veiculos/crlv/analise') {
+            crlvAssisted = false;
+            throw const DriverFailure(
+              'Análise documental indisponível. Use o cadastro manual.',
+              404,
+            );
+          }
           throw DriverFailure(switch (status) {
             401 => 'Sessão encerrada.',
             404 => 'Análise indisponível ou veículo não localizado.',
@@ -194,7 +208,7 @@ class DriverApi {
     }
 
     try {
-      return await send().timeout(timeout);
+      return await send().timeout(pdf == null ? timeout : documentTimeout);
     } on FormatException {
       if (expected == null) rethrow;
       throw const DriverFailure('Resposta inesperada do servidor.');

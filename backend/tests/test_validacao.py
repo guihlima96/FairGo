@@ -34,7 +34,7 @@ def request(path, status, data=None, method="GET", token=None, content_type="app
         data = json.dumps(data).encode()
     request = urllib.request.Request(URL + path, data, headers, method=method)
     try:
-        response = urllib.request.urlopen(request, timeout=25)
+        response = urllib.request.urlopen(request, timeout=45)
     except urllib.error.HTTPError as error:
         response = error
     with response:

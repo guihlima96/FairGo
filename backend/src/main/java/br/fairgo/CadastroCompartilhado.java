@@ -49,7 +49,7 @@ class CadastroCompartilhado {
         return estado(alvo, id, bloquear, null);
     }
 
-    private String estado(Alvo alvo, UUID id, boolean bloquear, UUID motorista) {
+    String estado(Alvo alvo, UUID id, boolean bloquear, UUID motorista) {
         boolean conferirDono = motorista != null && alvo == Alvo.VEICULO;
         if (motorista != null && alvo == Alvo.MOTORISTA && !motorista.equals(id))
             throw new ResponseStatusException(NOT_FOUND);

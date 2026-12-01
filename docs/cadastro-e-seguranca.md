@@ -69,4 +69,4 @@ O FAIRGO deverá:
 
 ## DOC-001.2 — CRLV-e em homologação interna
 
-Homologação sintética com extração de placa e ano de fabricação. O motorista confere os dados antes de cadastrar a placa, salvar a ficha e confirmar o anexo. Autenticidade, licenciamento e aprovação administrativa continuam independentes. O exercício do documento não fornece validade.
+Homologação sintética (desativada por padrão) com extração assistida de placa e ano de fabricação. O motorista confere os dados antes de cadastrar a placa, salvar a ficha técnica sem edições pendentes e confirmar o anexo. O fluxo manual legado de envio documental permanece ativo e independente do extrator, portanto a presença de revisão de CRLV anexada não indica que o documento tenha passado por extração automática. Autenticidade, licenciamento e aprovação administrativa continuam independentes. O exercício do documento não fornece validade.

@@ -33,4 +33,4 @@ Para Passenger e Recharge, reutilizar primeiro papéis do tema e controles Mater
 
 ## DOC-001.2 — CRLV-e em homologação interna
 
-Na área Meus veículos, os cartões da listagem permanecem os da UI-001.1. No formulário, um botão de texto abre o seletor nativo. A prévia apresenta nome do arquivo, campos e origem dos valores; o botão contornado confirma a anexação. Comparar no S10e retrato e paisagem com a listagem da PR #39. Comparação física desta versão pendente.
+Na área Meus veículos, os cartões da listagem permanecem os da UI-001.1 e o fluxo assistido fica oculto enquanto o backend informar indisponibilidade (`X-FairGo-Crlv-Assistido: false`), preservando o preenchimento manual. Quando habilitado, um botão de texto abre o seletor nativo; a prévia apresenta nome do arquivo, campos e origem dos valores; alterações técnicas não salvas exibem orientação e impedem a confirmação até o salvamento; o botão contornado confirma a anexação. Comparar no S10e retrato e paisagem com a listagem da PR #39. Comparação física desta versão pendente.
