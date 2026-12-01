@@ -136,26 +136,37 @@ class DocumentosDriver(unittest.TestCase):
         # Prova HMAC emitida para outro titular rejeitada com 409 mesmo no veículo do próprio titular.
         confirmar(409, sessao=token, prova=prova_outro)
         self.assertIsNone(request(alvo,200,token=token)["revisaoCrlv"])
+        # Segundo titular para validar concorrência e revisão obsoleta dentro da cota de 12 operações.
+        _, titular2 = self.motorista()
+        placa2 = self.placa()
+        pdf2 = pdf_teste(texto=f"BT /F1 12 Tf 60 700 Td (CRLV-E) Tj 0 -20 Td (PLACA: {placa2}) Tj 0 -20 Td (ANO FABRICACAO: 2020) Tj ET".encode())
+        previa2 = enviar_arquivo(rota + "/crlv/analise", titular2, image=pdf2, method="POST", status=200)
+        id2 = request(rota, 201, {"placa": placa2}, "POST", titular2)["id"]
+        alvo2 = rota + "/" + id2
+        request(alvo2 + "/dados", 204, dict(dados, anoFabricacao=2020), "PUT", titular2)
+        def confirmar2(status, arquivo=pdf2, revisao="ausente"):
+            return enviar_arquivo(alvo2 + "/crlv", titular2, image=arquivo, status=status,
+                headers={"X-FairGo-Analise": previa2["prova"], "X-FairGo-Revisao": revisao})
         # Confirmações concorrentes: apenas uma grava (200) e a outra recebe conflito (409) sob FOR UPDATE.
         inicio = Barrier(2, timeout=15)
-        cabecalhos = {"X-FairGo-Analise": previa["prova"], "X-FairGo-Revisao": "ausente"}
+        cabecalhos = {"X-FairGo-Analise": previa2["prova"], "X-FairGo-Revisao": "ausente"}
         def concorrer():
             inicio.wait()
-            return self.enviar_status(alvo + "/crlv", token, pdf, cabecalhos)
+            return self.enviar_status(alvo2 + "/crlv", titular2, pdf2, cabecalhos)
         with ThreadPoolExecutor(max_workers=2) as pool:
             resultados = [f.result() for f in [pool.submit(concorrer), pool.submit(concorrer)]]
         self.assertEqual(sorted( codigo for codigo, _ in resultados ), [200, 409])
         revisao = next(corpo["id"] for codigo, corpo in resultados if codigo == 200)
-        self.assertEqual(request(alvo,200,token=token)["revisaoCrlv"],revisao)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"],revisao)
         # Revisão documental obsoleta (ausente ou substituída pelo fluxo manual legado): 409.
-        confirmar(409, revisao="ausente")
-        revisao_manual = enviar_arquivo(alvo + "/crlv", token, image=pdf_teste())["id"]
+        confirmar2(409, revisao="ausente")
+        revisao_manual = enviar_arquivo(alvo2 + "/crlv", titular2, image=pdf_teste())["id"]
         self.assertNotEqual(revisao_manual, revisao)
-        confirmar(409, revisao=revisao)
-        self.assertEqual(request(alvo,200,token=token)["revisaoCrlv"], revisao_manual)
-        nova = confirmar(200, revisao=revisao_manual)["id"]
+        confirmar2(409, revisao=revisao)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"], revisao_manual)
+        nova = confirmar2(200, revisao=revisao_manual)["id"]
         self.assertNotEqual(nova, revisao_manual)
-        self.assertEqual(request(alvo,200,token=token)["revisaoCrlv"], nova)
+        self.assertEqual(request(alvo2,200,token=titular2)["revisaoCrlv"], nova)
         # Conta independente: esgotar o orçamento de 12 operações sem executar o extrator.
         for _ in range(12): analisar(400,valor=b"invalid",sessao=terceiro)
         analisar(429,valor=b"invalid",sessao=terceiro)
