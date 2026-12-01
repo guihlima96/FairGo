@@ -1,0 +1,136 @@
+package br.fairgo;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** SEC-001.3 — limite de sessões simultâneas Driver (PostgreSQL). */
+@EnabledIfEnvironmentVariable(named="PGDATABASE", matches=".+_test")
+class SessoesDriverTest {
+    private JdbcTemplate db;
+    private UUID titular;
+    private UUID outro;
+    private String emailTitular;
+    private String emailOutro;
+
+    @BeforeEach void preparar() {
+        db = BancoTeste.preparar();
+        emailTitular = UUID.randomUUID() + "@example.invalid";
+        emailOutro = UUID.randomUUID() + "@example.invalid";
+        titular = BancoTeste.motorista(db, emailTitular);
+        outro = BancoTeste.motorista(db, emailOutro);
+    }
+
+    @AfterEach void limpar() {
+        if (db == null) return;
+        db.update("DELETE FROM recuperacoes_driver WHERE usuario_id IN (?,?)", titular, outro);
+        BancoTeste.removerMotorista(db, titular);
+        BancoTeste.removerMotorista(db, outro);
+    }
+
+    private ContaDriver contas(int maxSessoes, PasswordEncoder encoder) {
+        var tx = BancoTeste.transacao(db);
+        var rec = new RecuperacaoDriver(db, tx, encoder);
+        var tentativas = new TentativasDriver(null, null, null) {
+            @Override void limitarOrigemLogin(String origem) {}
+            @Override public Login reservarLogin(String origem, String conta) { return null; }
+            @Override void sucesso(Login reserva) {}
+        };
+        return new ContaDriver(db, tx, encoder, rec, tentativas, null,
+                new LimiteSessoes(db, new PoliticaSessao(maxSessoes)));
+    }
+
+    private static PasswordEncoder encoderOk() {
+        return new PasswordEncoder() {
+            public String encode(CharSequence raw) { return "hash"; }
+            public boolean matches(CharSequence raw, String encoded) { return true; }
+        };
+    }
+
+    private HttpServletRequest req() {
+        return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> "127.0.0.1");
+    }
+
+    private List<String> digestsAtivos(UUID usuario) {
+        return db.queryForList("SELECT digest FROM sessoes_driver WHERE usuario_id=? ORDER BY expira_em ASC, digest ASC",
+                String.class, usuario);
+    }
+
+    @Test void mantemAteOLimiteERevogaExpiracaoMaisAntiga() {
+        var api = contas(3, encoderOk());
+        var tokens = new ArrayList<String>();
+        for (int i = 0; i < 5; i++) {
+            tokens.add(api.entrar(new ContaDriver.Login(emailTitular, "s"), req()).token());
+        }
+        var ativos = digestsAtivos(titular);
+        assertEquals(3, ativos.size());
+        assertFalse(ativos.contains(TokenOpaco.hash(tokens.get(0))));
+        assertFalse(ativos.contains(TokenOpaco.hash(tokens.get(1))));
+        assertTrue(ativos.contains(TokenOpaco.hash(tokens.get(2))));
+        assertTrue(ativos.contains(TokenOpaco.hash(tokens.get(3))));
+        assertTrue(ativos.contains(TokenOpaco.hash(tokens.get(4))));
+
+        // Isolamento entre contas e remoção de sessão expirada antes da contagem.
+        String tokenOutro = api.entrar(new ContaDriver.Login(emailOutro, "s"), req()).token();
+        assertEquals(1, digestsAtivos(outro).size());
+        db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 second' WHERE digest=?",
+                TokenOpaco.hash(tokens.get(2)));
+        String sexto = api.entrar(new ContaDriver.Login(emailTitular, "s"), req()).token();
+        ativos = digestsAtivos(titular);
+        assertEquals(3, ativos.size());
+        assertFalse(ativos.contains(TokenOpaco.hash(tokens.get(2))));
+        assertTrue(ativos.contains(TokenOpaco.hash(sexto)));
+        assertEquals(List.of(TokenOpaco.hash(tokenOutro)), digestsAtivos(outro));
+
+        // Logout remove apenas a sessão atual.
+        api.sair("Bearer " + tokens.get(3), () -> titular.toString());
+        ativos = digestsAtivos(titular);
+        assertEquals(2, ativos.size());
+        assertFalse(ativos.contains(TokenOpaco.hash(tokens.get(3))));
+    }
+
+    @Test void loginsSimultaneosNaoExcedemOLimite() throws Exception {
+        var api = contas(3, encoderOk());
+        int threads = 8;
+        var pool = Executors.newFixedThreadPool(threads);
+        var largada = new CountDownLatch(1);
+        try {
+            var futuros = new ArrayList<Future<String>>();
+            for (int i = 0; i < threads; i++) {
+                futuros.add(pool.submit(() -> {
+                    largada.await();
+                    return api.entrar(new ContaDriver.Login(emailTitular, "s"), req()).token();
+                }));
+            }
+            largada.countDown();
+            var emitidos = new HashSet<String>();
+            for (var f : futuros) emitidos.add(TokenOpaco.hash(f.get(20, TimeUnit.SECONDS)));
+            assertEquals(threads, emitidos.size());
+            var ativos = digestsAtivos(titular);
+            assertEquals(3, ativos.size());
+            assertTrue(emitidos.containsAll(ativos));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test void recuperacaoDeSenhaRevogaTodasAsSessoes() {
+        var tx = BancoTeste.transacao(db);
+        var rec = new RecuperacaoDriver(db, tx, encoderOk());
+        var api = contas(3, encoderOk());
+        for (int i = 0; i < 3; i++) {
+            api.entrar(new ContaDriver.Login(emailTitular, "s"), req());
+        }
+        assertEquals(3, digestsAtivos(titular).size());
+        db.update("UPDATE contas_driver SET email_verificado=true WHERE usuario_id=?", titular);
+        String tokenRec = rec.emitir(titular, Duration.ofMinutes(5)).orElseThrow().token();
+        assertTrue(rec.redefinir(tokenRec, "nova1234"));
+        assertEquals(0, digestsAtivos(titular).size());
+    }
+}

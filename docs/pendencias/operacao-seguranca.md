@@ -23,3 +23,5 @@ Sem duplicar a matriz central de [AUD-001.0](../auditoria/AUD-001.0.md), permane
 SEC-001.1 / VUL-02: controle PBKDF2 por JVM implementado para revisão. Pendentes calibração com carga representativa e auditoria independente Carbon Security Audit (Gemini 4 Carbon), revisão ChatGPT e aprovação expressa do responsável.
 
 SEC-001.2 / VUL-01: validar em auditoria independente a ordem de aquisição das reservas, proteção de segredos e calibração em ambiente com proxy, múltiplas instâncias e contenção da chave global.
+
+SEC-001.3 / VUL-04: cotas de uploads manuais (20/15min por titular), limite de sessões simultâneas Driver (3 por conta) e contenção Admin por origem (20/5min) implementados na PR #46 prevista (`fix/sec-001-3-uploads-sessoes-admin`). Pendentes validação completa com PostgreSQL/CI, calibração em carga e redes compartilhadas (`OS-06`), auditoria independente e aprovação do responsável.

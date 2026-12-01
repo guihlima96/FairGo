@@ -24,6 +24,7 @@ class CadastroVeiculoDriver {
     private final CadastroCompartilhado cadastros;
     private final JdbcTemplate db;
     private final AnaliseCrlvDriver analise;
+    private final TentativasUpload uploads;
     private static final String CONSULTA = """
             SELECT v.id,v.placa,v.situacao,d.portas,d.ar_condicionado,d.ano_fabricacao,d.municipio,c.id AS crlv
             FROM veiculos v LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
@@ -35,10 +36,12 @@ class CadastroVeiculoDriver {
             new Dados(rs.getInt("portas"), rs.getBoolean("ar_condicionado"),rs.getInt("ano_fabricacao"),
                     rs.getString("municipio")), rs.getObject("crlv",UUID.class));
 
-    CadastroVeiculoDriver(CadastroCompartilhado cadastros, JdbcTemplate db, AnaliseCrlvDriver analise) {
+    CadastroVeiculoDriver(CadastroCompartilhado cadastros, JdbcTemplate db, AnaliseCrlvDriver analise,
+                         TentativasUpload uploads) {
         this.cadastros = cadastros;
         this.db = db;
         this.analise = analise;
+        this.uploads = uploads;
     }
 
     @ModelAttribute
@@ -75,6 +78,8 @@ class CadastroVeiculoDriver {
                 @RequestParam(required=false) Boolean ear, @RequestParam(required=false) LocalDate validade,
                 Principal sessao) {
         UUID motorista = UUID.fromString(sessao.getName());
+        // A cota é reservada antes da titularidade, da sanitização e da transação (o multipart já foi recebido).
+        uploads.reservar(motorista);
         return cadastros.enviar(Alvo.MOTORISTA, motorista, tipo, arquivo, ear, validade,
                 () -> "driver:" + motorista, motorista);
     }
@@ -83,6 +88,7 @@ class CadastroVeiculoDriver {
     public Documento crlv(@PathVariable UUID id, @RequestParam MultipartFile arquivo,
                           @RequestParam(required=false) LocalDate validade, Principal sessao) {
         UUID motorista = UUID.fromString(sessao.getName());
+        uploads.reservar(motorista);
         return cadastros.enviar(Alvo.VEICULO, id, Tipo.CRLV, arquivo, null, validade,
                 () -> "driver:" + motorista, motorista);
     }
