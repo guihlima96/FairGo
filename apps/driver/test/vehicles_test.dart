@@ -15,7 +15,20 @@ class VehiclesApi extends DriverApi {
   VehiclesApi() : super(TestConfig(Uri.parse('https://example.invalid/')));
   Vehicle? saved;
   bool uncertain = false, expired = false;
-  int posts = 0;
+  int posts = 0, attachments = 0;
+  @override
+  Future<void> attachPdf(
+    String token,
+    Vehicle v,
+    Uint8List bytes,
+    String proof,
+  ) async {
+    attachments++;
+    if (expired) throw const DriverFailure('Sessão encerrada', 401);
+    saved = Vehicle(v.id, v.plate, 'PENDENTE', v.data, 'revisao-ficticia');
+    if (uncertain) throw const DriverFailure('Resultado incerto');
+  }
+
   @override
   Future<Map<String, dynamic>> analyzePdf(
     String token,
@@ -102,6 +115,54 @@ void main() {
       t.widget<TextField>(find.byType(TextField).first).controller!.text,
       '2020',
     );
+  });
+  testWidgets('anexo existente reconcilia revisão após perda da resposta', (
+    t,
+  ) async {
+    const channel = MethodChannel('br.fairgo.driver/pdf');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {
+        'nome': 'teste.pdf',
+        'bytes': Uint8List.fromList([37, 80, 68, 70]),
+      },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final api = VehiclesApi()
+      ..uncertain = true
+      ..saved = Vehicle(
+        id,
+        'ABC1234',
+        'APROVADO',
+        const VehicleData(2020, 4, true, '0000002'),
+        null,
+      );
+    await t.pumpWidget(
+      MaterialApp(
+        home: VehiclesPage(
+          api: api,
+          token: 'fixture',
+          back: () {},
+          expired: () async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final w = find.text(label);
+      await t.ensureVisible(w);
+      await t.tap(w);
+      await t.pumpAndSettle();
+    }
+
+    await tap('ABC1234');
+    await tap('Selecionar CRLV-e (PDF até 4 MiB)');
+    await tap('Confirmar anexo do CRLV-e');
+    expect(api.attachments, 1);
+    expect(find.text('CRLV anexado'), findsOneWidget);
+    expect(find.text('Situação cadastral: PENDENTE'), findsOneWidget);
   });
   test('máscara e limites', () {
     final mask = DigitMask('###-####', plate: true);

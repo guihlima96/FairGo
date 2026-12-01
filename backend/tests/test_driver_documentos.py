@@ -62,6 +62,8 @@ class DocumentosDriver(unittest.TestCase):
             return enviar_arquivo(alvo+"/crlv",sessao,image=arquivo,status=status,
                 headers={"X-FairGo-Analise":prova or previa["prova"],"X-FairGo-Revisao":revisao})
         confirmar(409,arquivo=pdf+b" ")
+        divergente = pdf.replace(placa.encode(), ("ZZZ9999" if placa!="ZZZ9999" else "ZZZ9998").encode())
+        confirmar(409,arquivo=divergente,prova=analisar(200,valor=divergente)["prova"])
         confirmar(404,sessao=outro,prova=analisar(200,sessao=outro)["prova"])
         dados={"portas":4,"arCondicionado":True,"anoFabricacao":2021,"municipio":"0000002"}
         request(alvo+"/dados",204,dados,"PUT",token)

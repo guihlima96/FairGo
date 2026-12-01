@@ -68,6 +68,12 @@ class _VehiclesState extends State<VehiclesPage> {
   Map<String, dynamic>? preview;
 
   void discard() {
+    if (view == _View.create && plate.text == preview?['placa']?['texto'])
+      plate.clear();
+    if (view == _View.detail &&
+        selected?.data == null &&
+        year.text == preview?['fabricacao']?['numero']?.toString())
+      year.clear();
     pdf = null;
     filename = null;
     preview = null;
@@ -91,6 +97,12 @@ class _VehiclesState extends State<VehiclesPage> {
     final result = await widget.api.analyzePdf(widget.token, pdf!);
     if (!mounted) return;
     preview = result;
+    if (view == _View.detail &&
+        selected?.data == null &&
+        year.text.isEmpty &&
+        result['fabricacao']['numero'] != null) {
+      year.text = result['fabricacao']['numero'].toString();
+    }
     if (view == _View.create && result['placa']['estado'] == 'IDENTIFICADO') {
       plate.text = result['placa']['texto'] as String;
     }
@@ -123,6 +135,28 @@ class _VehiclesState extends State<VehiclesPage> {
     notice = 'Revisão do CRLV atualizada.';
   }
 
+  String? get discrepancy {
+    final p = preview;
+    if (p == null) return null;
+    if (p['documento'] != 'CRLV')
+      return switch (p['documento']) {
+        'SEM_TEXTO' => 'PDF sem camada de texto. Use o cadastro manual.',
+        'ILEGIVEL' => 'PDF ilegível ou protegido. Selecione outro arquivo.',
+        _ => 'CRLV-e não reconhecido. Use o cadastro manual.',
+      };
+    if (p['placa']['estado'] != 'IDENTIFICADO' ||
+        ['INVALIDO', 'AMBIGUO'].contains(p['fabricacao']['estado']))
+      return 'Dados inconclusivos. Selecione outro PDF ou prossiga manualmente.';
+    if (view == _View.detail && selected!.plate != p['placa']['texto'])
+      return 'A placa do documento diverge da placa cadastrada.';
+    if (view == _View.detail &&
+        selected?.data != null &&
+        p['fabricacao']['numero'] != null &&
+        selected!.data!.year != p['fabricacao']['numero'])
+      return 'O ano identificado diverge do cadastro. Confira os dados antes de anexar.';
+    return null;
+  }
+
   List<Widget> documentActions() => [
     TextButton(
       onPressed: busy ? null : () => run(pick),
@@ -135,6 +169,7 @@ class _VehiclesState extends State<VehiclesPage> {
       Text(
         "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
       ),
+    if (discrepancy != null) Text(discrepancy!),
     if (pdf != null)
       TextButton(
         onPressed: busy ? null : () => setState(discard),
@@ -142,6 +177,7 @@ class _VehiclesState extends State<VehiclesPage> {
       ),
     if (view == _View.detail &&
         preview?['documento'] == 'CRLV' &&
+        discrepancy == null &&
         selected?.data != null)
       OutlinedButton(
         onPressed: busy ? null : () => run(attach),

@@ -80,7 +80,10 @@ class AnaliseCrlvDriver {
         if (!ativo) throw new ResponseStatusException(NOT_FOUND);
         var titular=UUID.fromString(sessao.getName());
         byte[] bytes=entrada(sessao,arquivo);
-        if (!prova(sessao.getName(),bytes).equals(anterior)) throw new ResponseStatusException(CONFLICT);
+        String esperada=prova(sessao.getName(),bytes);
+        if (!MessageDigest.isEqual(esperada.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                                   anterior.getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
+            throw new ResponseStatusException(CONFLICT);
         var p=interpretar(sessao.getName(),bytes);
         if (p.documento()!=Documento.CRLV || p.placa().estado()!=Estado.IDENTIFICADO ||
             p.fabricacao().estado()==Estado.INVALIDO || p.fabricacao().estado()==Estado.AMBIGUO)
