@@ -88,6 +88,77 @@ class VerificacaoContatoTest {
                 """, Boolean.class, titular));
     }
 
+    private TentativasContato cotas(int origem, int global) {
+        var janela = new PoliticaContato.Janela(origem,global,3600);
+        return new TentativasContato(new ControleTentativas(db),
+                new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource())),
+                new PoliticaContato(janela,janela));
+    }
+
+    private jakarta.servlet.http.HttpServletRequest conexao(String origem) {
+        return (jakarta.servlet.http.HttpServletRequest) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{jakarta.servlet.http.HttpServletRequest.class},
+                (proxy,metodo,args) -> {
+                    assertEquals("getRemoteAddr",metodo.getName());
+                    return origem;
+                });
+    }
+
+    @Test void recusaAntesDoAdaptadorEDoConsumo() {
+        String email = titular + "@example.invalid";
+        var mensagens = new ArrayList<br.fairgo.notificacoes.Mensagem>();
+        var canal = new br.fairgo.notificacoes.EmailHomologacao(m -> {
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            mensagens.add(m);
+            return br.fairgo.notificacoes.Resultado.ACEITO;
+        },Set.of(email));
+        var fluxo = new EntregaDriver(servico,null,canal,600);
+        db.update("DELETE FROM limites_driver");
+        try {
+            var contato = new ContatoDriver(servico,fluxo,cotas(1,3));
+            var req = conexao("127.0.0.1");
+            var desafio = contato.solicitar(EMAIL,titular::toString,req);
+            var codigo = java.util.regex.Pattern.compile("[0-9]{8}").matcher(mensagens.get(0).texto());
+            assertTrue(codigo.find());
+            var pedido = new ContatoDriver.Confirmacao(desafio.desafio(),codigo.group());
+            assertEquals(429,assertThrows(ResponseStatusException.class,
+                    () -> contato.solicitar(EMAIL,UUID.randomUUID()::toString,req)).getStatusCode().value());
+            assertEquals(1,mensagens.size());
+            cotas(1,3).confirmar("127.0.0.1");
+            assertEquals(429,assertThrows(ResponseStatusException.class,
+                    () -> contato.confirmar(EMAIL,pedido,titular::toString,req)).getStatusCode().value());
+            assertEquals(5,db.queryForObject("SELECT restantes FROM desafios_contato_driver WHERE usuario_id=?",Integer.class,titular));
+            contato.confirmar(EMAIL,pedido,titular::toString,conexao("127.0.0.2"));
+        } finally { fluxo.encerrar(); }
+    }
+
+    @Test void disputaUltimaReservaAtomicaEExpiracao() throws Exception {
+        db.update("DELETE FROM limites_driver");
+        var cotas = cotas(1,1);
+        var inicio = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var tarefas = new ArrayList<java.util.concurrent.Future<Integer>>();
+            for (String origem : List.of("127.0.0.1","127.0.0.2")) {
+                tarefas.add(pool.submit(() -> {
+                    inicio.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    try { cotas.emitir(origem); return 202; }
+                    catch (ResponseStatusException e) { return e.getStatusCode().value(); }
+                }));
+            }
+            var resultados = new ArrayList<Integer>();
+            for (var tarefa : tarefas) resultados.add(tarefa.get(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(Set.of(202,429),new HashSet<>(resultados));
+            assertEquals(2,db.queryForObject("SELECT count(*) FROM limites_driver",Integer.class));
+            cotas.confirmar("127.0.0.1");
+            assertEquals(429,assertThrows(ResponseStatusException.class,
+                    () -> cotas.confirmar("127.0.0.2")).getStatusCode().value());
+            db.update("UPDATE limites_driver SET ate=now()-interval '1 second'");
+            cotas.emitir("127.0.0.1");
+            cotas.confirmar("127.0.0.2");
+        } finally { pool.shutdownNow(); }
+    }
+
     private void liberarReenvio() {
         db.update("UPDATE desafios_contato_driver SET reenviar_em=now() WHERE usuario_id=?", titular);
     }

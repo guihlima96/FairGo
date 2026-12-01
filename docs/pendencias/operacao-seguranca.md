@@ -21,3 +21,5 @@ Sem duplicar a matriz central de [AUD-001.0](../auditoria/AUD-001.0.md), permane
 - **Governança de revisões, checks de CI e branches no GitHub:** adotar revisão formal registrada nas PRs (com auditoria independente pelo **Gemini 4 Carbon**, planejamento/revisão técnica pelo **ChatGPT**, implementação pelo **Antigravity** e autorizações/merges pelo **responsável FAIRGO**), padronização estrita em Conventional Commits, limpeza controlada das branches integradas e regras de proteção na `main` que considerem os filtros `paths:` de `driver-flutter.yml` (usando job gate sempre reportado ou exigindo apenas checks universais até a implantação desse gate, evitando travar PRs não aplicáveis — `GOV-04`).
 
 SEC-001.1 / VUL-02: controle PBKDF2 por JVM implementado para revisão. Pendentes calibração com carga representativa e auditoria independente Carbon Security Audit (Gemini 4 Carbon), revisão ChatGPT e aprovação expressa do responsável.
+
+SEC-001.2 / VUL-01: validar em auditoria independente a ordem de aquisição das reservas, proteção de segredos e calibração em ambiente com proxy, múltiplas instâncias e contenção da chave global.

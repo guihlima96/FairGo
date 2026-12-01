@@ -97,6 +97,28 @@ class Driver(unittest.TestCase):
                     now()+interval '10 minutes',now(),now()+interval '1 hour',1,5)""")
         pedido = {"desafio": desafio, "codigo": codigo}
         self.assertEqual(api("POST", rota, pedido, outro)[0], 400)
+        marcador = "fixture-" + secrets.token_hex(12)
+        for bruto in ('{"codigo":"' + marcador, '{}',
+                      json.dumps(dict(pedido, desafio=marcador)),
+                      json.dumps(dict(pedido, codigo=marcador))):
+            req = urllib.request.Request(URL + rota, bruto.encode(), {
+                "Content-Type": "application/json", "Authorization": "Bearer " + token})
+            with self.assertRaises(urllib.error.HTTPError) as erro:
+                urllib.request.urlopen(req, timeout=10)
+            with erro.exception as resp:
+                self.assertEqual(resp.status, 400)
+                self.assertEqual(resp.read(), b"")
+        # Duas contas autenticadas compartilham a mesma origem, mesmo com titular diferente.
+        chave = hashlib.sha256(b"contato-confirmacao:origem:127.0.0.1").hexdigest()
+        self.assertEqual(sql(f"UPDATE limites_driver SET contador=60 WHERE chave='{chave}' RETURNING contador").splitlines()[0], "60")
+        for sessao in (outro, token):
+            self.assertEqual(api("POST", rota, pedido, sessao)[0], 429)
+        sql(f"UPDATE limites_driver SET ate=now() WHERE chave='{chave}'")
+        if os.environ.get("FAIRGO_TEST_BACKEND_LOG"):
+            with open(os.environ["FAIRGO_TEST_BACKEND_LOG"], encoding="utf-8") as arquivo:
+                log = arquivo.read()
+            self.assertFalse(any(segredo in log for segredo in (marcador, token, codigo, dados["senha"])),
+                             "Dado de verificação encontrado no log")
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             respostas = [executor.submit(api, "POST", rota, pedido, token) for _ in range(2)]
             self.assertEqual(sorted(r.result()[0] for r in respostas), [204, 400])
