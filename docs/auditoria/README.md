@@ -8,7 +8,18 @@ As regras de negócio aprovadas permanecem centralizadas na [especificação mes
 
 | Código | Base analisada | Abrangência | Situação | Documento |
 |---|---|---|---|---|
-| `AUD-001.0` | `main` em `0b8465c` (pós-PR #41, CI [`46622796479`](https://github.com/guihlima96/FairGo/actions/runs/46622796479) aprovado) | Auditoria geral acumulada das PRs #1 a #41 (backend Java 25 / Spring Boot 3.5.7, SQL/migrações, painel Admin, app Flutter/Android, suítes JUnit/Python/Flutter, workflows de CI e governança documental) | Consolidada para revisão; execução das correções funcionais aguarda PRs próprias autorizadas | [Consolidação e planejamento corretivo](AUD-001.0.md) |
+| `AUD-001.0` | `main` em `0b8465c` (pós-PR #41, CI [`46622796479`](https://github.com/guihlima96/FairGo/actions/runs/46622796479) aprovado) | Auditoria geral acumulada das PRs #1 a #41 conduzida pelo **Gemini 4 Carbon** (backend Java 25 / Spring Boot 3.5.7, SQL/migrações, painel Admin, app Flutter/Android, suítes JUnit/Python/Flutter, workflows de CI e histórico das PRs) e consolidada pelo **Antigravity** | Consolidada na PR #43 para revisão; na base `0b8465c` constam 34 achados vigentes e 3 parcialmente mitigados (após integração da `AUD-001.0`: 30 vigentes, 6 parciais e 1 documental resolvido — `GOV-03`) | [Consolidação e planejamento corretivo](AUD-001.0.md) |
+
+## Papéis de governança técnica
+
+| Papel | Responsabilidade |
+|---|---|
+| **Gemini 4 Carbon** | Auditoria técnica independente do código-fonte e do histórico de PRs |
+| **ChatGPT** | Planejamento arquitetural e revisão técnica |
+| **Antigravity** | Implementação e consolidação operacional das entregas autorizadas |
+| **Responsável FAIRGO** | Decisões de produto, autorizações de escopo e merges na `main` |
+
+> As referências históricas anteriores e o arquivo [CLAUDE.md](../../CLAUDE.md) permanecem preservados sem reescrita retroativa.
 
 ## Síntese da `AUD-001.0`
 
