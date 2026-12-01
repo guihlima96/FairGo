@@ -68,12 +68,14 @@ class _VehiclesState extends State<VehiclesPage> {
   Map<String, dynamic>? preview;
 
   void discard() {
-    if (view == _View.create && plate.text == preview?['placa']?['texto'])
+    if (view == _View.create && plate.text == preview?['placa']?['texto']) {
       plate.clear();
+    }
     if (view == _View.detail &&
         selected?.data == null &&
-        year.text == preview?['fabricacao']?['numero']?.toString())
+        year.text == preview?['fabricacao']?['numero']?.toString()) {
       year.clear();
+    }
     pdf = null;
     filename = null;
     preview = null;
@@ -138,22 +140,26 @@ class _VehiclesState extends State<VehiclesPage> {
   String? get discrepancy {
     final p = preview;
     if (p == null) return null;
-    if (p['documento'] != 'CRLV')
+    if (p['documento'] != 'CRLV') {
       return switch (p['documento']) {
         'SEM_TEXTO' => 'PDF sem camada de texto. Use o cadastro manual.',
         'ILEGIVEL' => 'PDF ilegível ou protegido. Selecione outro arquivo.',
         _ => 'CRLV-e não reconhecido. Use o cadastro manual.',
       };
+    }
     if (p['placa']['estado'] != 'IDENTIFICADO' ||
-        ['INVALIDO', 'AMBIGUO'].contains(p['fabricacao']['estado']))
+        ['INVALIDO', 'AMBIGUO'].contains(p['fabricacao']['estado'])) {
       return 'Dados inconclusivos. Selecione outro PDF ou prossiga manualmente.';
-    if (view == _View.detail && selected!.plate != p['placa']['texto'])
+    }
+    if (view == _View.detail && selected!.plate != p['placa']['texto']) {
       return 'A placa do documento diverge da placa cadastrada.';
+    }
     if (view == _View.detail &&
         selected?.data != null &&
         p['fabricacao']['numero'] != null &&
-        selected!.data!.year != p['fabricacao']['numero'])
+        selected!.data!.year != p['fabricacao']['numero']) {
       return 'O ano identificado diverge do cadastro. Confira os dados antes de anexar.';
+    }
     return null;
   }
 
