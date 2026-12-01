@@ -153,3 +153,9 @@ A análise documental inicia desativada por padrão (`fairgo.crlv.homologacao=fa
 ### SEC-001.1 — orçamento de CPU por JVM
 
 Configurar `FAIRGO_PBKDF2_CONCORRENCIA` (propriedade `fairgo.pbkdf2.concorrencia`, inteiro positivo). O padrão 2 admite dois cálculos simultâneos e restringe o paralelismo inicial em máquinas pequenas. Calibrar em homologação com a quota real de CPU, latência p95 de login/cadastro/reset e frequência de 429. Cada réplica tem seu próprio limite. Saturação recusa imediatamente, sem fila, com HTTP 429 vazio; as cotas de tentativas continuam independentes. O cliente Flutter já trata 429. Nunca incluir identificadores, credenciais ou tokens em telemetria de carga.
+
+### SEC-001.2 — cotas da verificação de contatos
+
+Em cada janela fixa, a emissão admite inicialmente 20 solicitações por endereço da conexão e 60 no sistema em 60 segundos. A confirmação admite 60 e 240 em 60 segundos. Configure os inteiros positivos FAIRGO_CONTATO_EMISSAO_ORIGEM, FAIRGO_CONTATO_EMISSAO_GLOBAL, FAIRGO_CONTATO_EMISSAO_SEGUNDOS e os equivalentes FAIRGO_CONTATO_CONFIRMACAO_ORIGEM, FAIRGO_CONTATO_CONFIRMACAO_GLOBAL e FAIRGO_CONTATO_CONFIRMACAO_SEGUNDOS. As chaves são compartilhadas entre réplicas no mesmo PostgreSQL. Aplicar os mesmos parâmetros a todas as instâncias.
+
+O orçamento menor de emissão limita despesa potencial de entrega. O maior de confirmação acomoda correções de digitação e redes com NAT. São valores iniciais para homologação. Calibrar conforme volume legítimo por origem, custo de entrega, taxa de 429 e espera na linha global do PostgreSQL. A API usa o endereço da conexão; atrás de proxy, seus usuários podem compartilhar a mesma cota. As duas reservas confirmam juntas antes do fluxo documental de contato. Recusas posteriores do canal, destinatário ou provedor não devolvem reservas. Solicitações autenticadas acima de qualquer limite recebem 429.

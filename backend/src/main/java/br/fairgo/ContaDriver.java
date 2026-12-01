@@ -10,8 +10,6 @@ import org.hibernate.validator.constraints.br.CPF;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -149,8 +147,4 @@ class ContaDriver {
     @ResponseStatus(TOO_MANY_REQUESTS)
     void criptografiaOcupada() {}
 
-    // A descrição padrão de erros de binding pode conter valores rejeitados (senha ou token).
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
-    @ResponseStatus(BAD_REQUEST)
-    void entradaInvalida() {}
 }
