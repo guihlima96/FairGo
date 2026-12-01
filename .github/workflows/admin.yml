@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
       - run: mvn -B verify
       - run: python3 -m venv /tmp/fairgo-ui && /tmp/fairgo-ui/bin/pip install selenium==4.29.0

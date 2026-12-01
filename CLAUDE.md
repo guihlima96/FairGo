@@ -2,13 +2,13 @@
 
 ## Arquitetura existente
 
-O backend em `backend/` usa Java 17, Spring Boot 3.5.7, Spring Web, Security e Validation. A persistência usa Spring JDBC com JdbcTemplate e SQL explícito em PostgreSQL. O Maven lê `backend/pom.xml`. O painel administrativo é servido pelo próprio backend em `/admin/index.html`.
+O backend em `backend/` usa Java 25, Spring Boot 3.5.7, Spring Web, Security e Validation. A persistência usa Spring JDBC com JdbcTemplate e SQL explícito em PostgreSQL. O Maven lê `backend/pom.xml`. O painel administrativo é servido pelo próprio backend em `/admin/index.html`.
 
 Preserve os contratos REST e os DTOs existentes. Prefira injeção por construtor e valide as entradas no servidor. Mantenha a persistência em JDBC. Consulte `backend/src/main/resources/schema.sql` e `validacao.sql` antes de propor mudanças de dados. Preserve os registros existentes e use variáveis de ambiente para credenciais e chave do cofre.
 
 ## Build e testes
 
-Na raiz do repositório, com JDK 17 e Maven no PATH:
+Na raiz do repositório, com JDK 25 e Maven no PATH:
 
 ```powershell
 mvn -f backend/pom.xml compile

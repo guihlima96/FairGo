@@ -2,7 +2,7 @@
 
 ## Executar localmente
 
-Pré-requisitos: JDK 17, Maven e PostgreSQL. No PowerShell, na raiz do projeto, configure o banco existente ou crie um banco e um usuário proprietário para desenvolvimento. Use uma chave AES de 32 bytes em Base64, estável entre reinícios. Gere-a **uma vez** com Python 3 e armazene a saída em um gerenciador de segredos:
+Pré-requisitos: JDK 25, Maven e PostgreSQL. No PowerShell, na raiz do projeto, configure o banco existente ou crie um banco e um usuário proprietário para desenvolvimento. Use uma chave AES de 32 bytes em Base64, estável entre reinícios. Gere-a **uma vez** com Python 3 e armazene a saída em um gerenciador de segredos:
 
 ```powershell
 python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
