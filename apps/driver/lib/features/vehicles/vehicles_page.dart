@@ -436,91 +436,95 @@ class _VehiclesState extends State<VehiclesPage> {
                     onPressed: busy ? null : () => run(create),
                     child: const Text('Cadastrar placa'),
                   ),
-                ] else ...[
-                  Text(
-                    selected!.plate,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  Text('Situação cadastral: ${selected!.status}'),
-                  Text(
-                    selected!.crlv == null
-                        ? 'CRLV ainda não anexado'
-                        : 'CRLV anexado',
-                  ),
-                  if (pdf == null && manual == null)
-                    TextButton.icon(
-                      onPressed: busy || hasUnsavedChanges
-                          ? null
-                          : () => run(pickManual),
-                      icon: const Icon(Icons.attach_file),
-                      label: Text(
-                        selected!.crlv == null
-                            ? 'Anexar CRLV manualmente'
-                            : 'Substituir CRLV manualmente',
+                ] else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        selected!.plate,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    ),
-                  if (pdf == null && manual == null)
-                    const Text('Envio manual: JPEG ou PDF de até 4 MiB.'),
-                  if (hasUnsavedChanges && pdf == null)
-                    const Text(
-                      'Salve os dados técnicos antes do envio manual.',
-                    ),
-                  if (manual != null) ...[
-                    Text(manual!.name),
-                    FilledButton(
-                      onPressed: busy || hasUnsavedChanges
-                          ? null
-                          : () => run(
-                              () => sendAndRefresh(
-                                selected!,
-                                () => widget.api.attachManualCrlv(
-                                  widget.token,
-                                  selected!.id,
-                                  manual!.bytes,
+                      Text('Situação cadastral: ${selected!.status}'),
+                      Text(
+                        selected!.crlv == null
+                            ? 'CRLV ainda não anexado'
+                            : 'CRLV anexado',
+                      ),
+                      if (pdf == null && manual == null)
+                        TextButton.icon(
+                          onPressed: busy || hasUnsavedChanges
+                              ? null
+                              : () => run(pickManual),
+                          icon: const Icon(Icons.attach_file),
+                          label: Text(
+                            selected!.crlv == null
+                                ? 'Anexar CRLV manualmente'
+                                : 'Substituir CRLV manualmente',
+                          ),
+                        ),
+                      if (pdf == null && manual == null)
+                        const Text('Envio manual: JPEG ou PDF de até 4 MiB.'),
+                      if (hasUnsavedChanges && pdf == null)
+                        const Text(
+                          'Salve os dados técnicos antes do envio manual.',
+                        ),
+                      if (manual != null) ...[
+                        Text(manual!.name),
+                        FilledButton(
+                          onPressed: busy || hasUnsavedChanges
+                              ? null
+                              : () => run(
+                                  () => sendAndRefresh(
+                                    selected!,
+                                    () => widget.api.attachManualCrlv(
+                                      widget.token,
+                                      selected!.id,
+                                      manual!.bytes,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                      child: const Text('Confirmar envio manual'),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(() => manual = null),
-                      child: const Text('Cancelar envio manual'),
-                    ),
-                  ],
-                  if (manual == null) ...documentActions(),
-                  if (selected!.data == null)
-                    const Text('Dados técnicos ainda não informados.'),
-                  const SizedBox(height: 12),
-                  number('Ano de fabricação', year, 4),
-                  const SizedBox(height: 12),
-                  number('Quantidade de portas', doors, 2),
-                  const SizedBox(height: 12),
-                  number('Código do município (7 dígitos)', city, 7),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<bool>(
-                    key: ValueKey((selected!.id, selected!.data?.air)),
-                    initialValue: air,
-                    decoration: const InputDecoration(
-                      labelText: 'Ar-condicionado',
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: true, child: Text('Sim')),
-                      DropdownMenuItem(value: false, child: Text('Não')),
+                          child: const Text('Confirmar envio manual'),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => setState(() => manual = null),
+                          child: const Text('Cancelar envio manual'),
+                        ),
+                      ],
+                      if (manual == null) ...documentActions(),
+                      if (selected!.data == null)
+                        const Text('Dados técnicos ainda não informados.'),
+                      const SizedBox(height: 12),
+                      number('Ano de fabricação', year, 4),
+                      const SizedBox(height: 12),
+                      number('Quantidade de portas', doors, 2),
+                      const SizedBox(height: 12),
+                      number('Código do município (7 dígitos)', city, 7),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<bool>(
+                        key: ValueKey((selected!.id, selected!.data?.air)),
+                        initialValue: air,
+                        decoration: const InputDecoration(
+                          labelText: 'Ar-condicionado',
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: true, child: Text('Sim')),
+                          DropdownMenuItem(value: false, child: Text('Não')),
+                        ],
+                        onChanged: busy ? null : (v) => setState(() => air = v),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Critérios comerciais: ao menos quatro portas e ar-condicionado. A aprovação depende da análise administrativa.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: busy ? null : () => run(save),
+                        child: const Text('Salvar dados técnicos'),
+                      ),
                     ],
-                    onChanged: busy ? null : (v) => setState(() => air = v),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Critérios comerciais: ao menos quatro portas e ar-condicionado. A aprovação depende da análise administrativa.',
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: busy ? null : () => run(save),
-                    child: const Text('Salvar dados técnicos'),
-                  ),
-                ],
                 if (busy) const LinearProgressIndicator(),
                 if (notice != null)
                   Semantics(liveRegion: true, child: Text(notice!)),
