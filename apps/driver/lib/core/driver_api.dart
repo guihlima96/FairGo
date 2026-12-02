@@ -61,6 +61,7 @@ class DriverApi {
     String method,
     String path, {
     Uint8List? pdf,
+    bool jpeg = false,
     String? proof,
     String? revision,
     int? expected,
@@ -93,7 +94,7 @@ class DriverApi {
         }
         request.add(
           ascii.encode(
-            '--$boundary\r\nContent-Disposition: form-data; name="arquivo"; filename="crlv.pdf"\r\nContent-Type: application/pdf\r\n\r\n',
+            '--$boundary\r\nContent-Disposition: form-data; name="arquivo"; filename="documento.${jpeg ? "jpg" : "pdf"}"\r\nContent-Type: ${jpeg ? "image/jpeg" : "application/pdf"}\r\n\r\n',
           ),
         );
         request.add(pdf);
@@ -249,6 +250,43 @@ class DriverApi {
       pdf: bytes,
       proof: proof,
       revision: v.crlv ?? 'ausente',
+      expected: 200,
+      readJson: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> personalStatus(String token) async {
+    final data = await _request(
+      'GET',
+      'me/situacao',
+      token: token,
+      expected: 200,
+      readJson: true,
+    );
+    return data['motorista'] as Map<String, dynamic>;
+  }
+
+  Future<void> uploadPersonal(
+    String token,
+    String type,
+    Uint8List bytes, {
+    bool? ear,
+    String? validity,
+  }) async {
+    final query = <String, String>{
+      if (ear != null) 'ear': ear.toString(),
+      if (validity != null) 'validade': validity,
+    };
+    final path = Uri(
+      path: 'me/documentos/$type',
+      queryParameters: query.isEmpty ? null : query,
+    );
+    await _exchange(
+      'PUT',
+      path.toString(),
+      token: token,
+      pdf: bytes,
+      jpeg: bytes.first == 0xff,
       expected: 200,
       readJson: true,
     );
