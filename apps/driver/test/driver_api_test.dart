@@ -309,6 +309,37 @@ void main() {
     await api.vehicles('fixture');
     expect(api.crlvAssisted, isFalse);
   });
+  test('CRLV manual envia JPEG e PDF sem prova assistida', () async {
+    const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    server.listen((req) async {
+      expect(req.method, 'PUT');
+      expect(req.uri.path, endsWith('/veiculos/$id/crlv'));
+      expect(req.headers.value('Authorization'), 'Bearer fixture');
+      expect(req.headers.value('X-FairGo-Analise'), isNull);
+      expect(req.headers.value('X-FairGo-Revisao'), isNull);
+      final raw = await req.fold<List<int>>([], (a, b) => a..addAll(b));
+      final contents = latin1.decode(raw);
+      expect(contents, contains('name="arquivo"'));
+      expect(
+        contents,
+        contains(
+          contents.contains('crlv.jpg') ? 'image/jpeg' : 'application/pdf',
+        ),
+      );
+      req.response.write('{}');
+      await req.response.close();
+    });
+    await api.attachManualCrlv(
+      'fixture',
+      id,
+      Uint8List.fromList([255, 216, 255]),
+    );
+    await api.attachManualCrlv(
+      'fixture',
+      id,
+      Uint8List.fromList([37, 80, 68, 70, 45]),
+    );
+  });
   test('timeout documental separado do convencional e sem repetição automática de upload', () async {
     const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
     final pdf = Uint8List.fromList([37, 80, 68, 70]);

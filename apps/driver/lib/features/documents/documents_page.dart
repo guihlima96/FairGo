@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
+import '../../core/document_picker.dart';
 
 const labels = {
   'CNH': 'CNH definitiva com EAR',
@@ -79,22 +80,16 @@ class _DocumentsPageState extends State<DocumentsPage> {
   Future<void> select() => run(() async {
     final photo = editing == 'FOTO_PERFIL';
     final jpegOnly = photo || editing == 'TOXICOLOGICO';
-    final result = await const MethodChannel(
-      'br.fairgo.driver/pdf',
-    ).invokeMapMethod<String, dynamic>(photo ? 'camera' : 'personal', jpegOnly);
-    if (result == null || !mounted) return;
-    final data = result['bytes'] as Uint8List;
-    final jpeg =
-        data.length >= 3 && data[0] == 255 && data[1] == 216 && data[2] == 255;
-    final pdf =
-        data.length >= 5 && String.fromCharCodes(data.take(5)) == '%PDF-';
-    if (data.length > 4194304 || !(jpeg || (pdf && !jpegOnly))) {
+    try {
+      final file = await pickDocument(camera: photo, jpegOnly: jpegOnly);
+      if (file == null || !mounted) return;
+      bytes = file.bytes;
+      filename = file.name;
+    } on DriverFailure {
       bytes = null;
       filename = null;
-      throw const DriverFailure('Confira o formato e o limite de 4 MiB.');
+      rethrow;
     }
-    bytes = data;
-    filename = result['nome'] as String?;
   });
   Future<void> submit() => run(() async {
     final type = editing!;
