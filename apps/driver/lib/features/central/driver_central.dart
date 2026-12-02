@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/driver_mark.dart';
+import 'location_panel.dart';
 
 class DriverCentral extends StatelessWidget {
   const DriverCentral({
@@ -37,14 +38,24 @@ class DriverCentral extends StatelessWidget {
     body: SafeArea(
       child: Stack(
         children: [
-          const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.map_outlined, size: 48, color: Color(0xffb6bdc4)),
-                SizedBox(height: 12),
-                Text('Mapa operacional indisponível'),
-              ],
+          const Positioned.fill(
+            top: 62,
+            child: Center(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.map_outlined,
+                      size: 48,
+                      color: Color(0xffb6bdc4),
+                    ),
+                    SizedBox(height: 12),
+                    Text('Mapa operacional indisponível'),
+                    LocationPanel(),
+                  ],
+                ),
+              ),
             ),
           ),
           Positioned(

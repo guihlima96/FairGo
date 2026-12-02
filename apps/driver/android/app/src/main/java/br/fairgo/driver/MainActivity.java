@@ -20,6 +20,19 @@ public class MainActivity extends FlutterActivity {
     private static final String ALIAS = "fairgo.driver.session.v1";
     private static final String STORE = "AndroidKeyStore";
 
+    private ForegroundLocation location;
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == ForegroundLocation.PERMISSION_REQUEST && location != null)
+            location.permissionsReturned(results.length > 0);
+    }
+
+    @Override protected void onStop() {
+        if (location != null) location.cancel();
+        super.onStop();
+    }
+
     private MethodChannel.Result picker;
     @Override protected void onActivityResult(int request, int status, android.content.Intent data) {
         super.onActivityResult(request,status,data);
@@ -63,6 +76,15 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        location = new ForegroundLocation(this);
+        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/location")
+            .setMethodCallHandler((call, result) -> {
+                switch (call.method) {
+                    case "current": location.current(result); break;
+                    case "cancel": location.cancel(); result.success(null); break;
+                    default: result.notImplemented();
+                }
+            });
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"br.fairgo.driver/pdf")
             .setMethodCallHandler((call,result)->{
                 if(!"select".equals(call.method)){result.notImplemented();return;}
