@@ -82,6 +82,9 @@ class DriverApi {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
       if (pdf != null) {
+        final filename = path.startsWith('veiculos/')
+            ? 'crlv.pdf'
+            : (jpeg ? 'documento.jpg' : 'documento.pdf');
         final boundary =
             'FairGo${base64UrlEncode(List.generate(24, (_) => random.nextInt(256)))}';
         request.headers.set(
@@ -94,7 +97,7 @@ class DriverApi {
         }
         request.add(
           ascii.encode(
-            '--$boundary\r\nContent-Disposition: form-data; name="arquivo"; filename="documento.${jpeg ? "jpg" : "pdf"}"\r\nContent-Type: ${jpeg ? "image/jpeg" : "application/pdf"}\r\n\r\n',
+            '--$boundary\r\nContent-Disposition: form-data; name="arquivo"; filename="$filename"\r\nContent-Type: ${jpeg ? "image/jpeg" : "application/pdf"}\r\n\r\n',
           ),
         );
         request.add(pdf);
