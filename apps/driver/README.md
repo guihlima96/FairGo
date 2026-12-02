@@ -83,3 +83,13 @@ Na central de motorista aprovado, **Obter localização** solicita uma leitura p
 Homologação no Galaxy S10e: entrar com motorista aprovado, consultar com localização ativada, negar e tentar novamente, bloquear e liberar nas configurações, desativar a localização e repetir. Testar também ao ar livre sem internet após abrir a central e colocar o app em segundo plano durante a busca. A opção de conceder somente precisão aproximada no diálogo deve ser homologada também em Android 12 ou superior.
 
 A implementação usa LocationManager do Android e MethodChannel do Flutter, sem biblioteca adicional. Referências: [permissões durante o uso](https://developer.android.com/develop/sensors-and-location/location/permissions/runtime) e [LocationManager](https://developer.android.com/reference/android/location/LocationManager).
+
+### Documentos pessoais em homologação interna
+
+No Galaxy S10e, use uma conta fictícia e arquivos sintéticos de até 4 MiB.
+
+1. Abra Minha conta → Meus documentos. Confira a situação, os itens obrigatórios e o toxicológico facultativo.
+2. Selecione CNH sintética em PDF ou JPEG, confira EAR e informe a validade. Teste cancelar, trocar o arquivo e confirmar. Envie antecedentes e residência. Para toxicológico, selecione JPEG.
+3. Em Foto de perfil, fotografe um retrato sintético, confira a prévia, tire outra foto e confirme. Confira a saída por cancelamento. A origem por câmera no app não constitui prova de autenticidade no servidor.
+4. No Admin, consulte o mesmo motorista e confira os documentos e a revisão recebida. Registre uma rejeição de teste com orientação pública. Reabra Meus documentos, confira a orientação e substitua o documento afetado.
+5. Em uma conta aprovada de teste, substitua um documento e volte ao perfil. Confira o estado pendente no Driver e no Admin. Teste perda de conexão, sessão expirada e arquivo acima do limite. Após resultado incerto consulte a situação antes de reenviar.

@@ -10,6 +10,7 @@ import '../../shared/sensitive_field.dart';
 import 'email_access.dart';
 import '../central/driver_central.dart';
 import '../vehicles/vehicles_page.dart';
+import '../documents/documents_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.api, required this.store});
@@ -25,7 +26,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   bool busy = true;
   String? notice, name;
   bool verified = false;
-  bool viewingVehicles = false;
+  bool viewingVehicles = false, viewingDocuments = false;
   bool approved = false, viewingProfile = false;
   Grant? grant;
   Timer? timer;
@@ -62,6 +63,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     approved = false;
     viewingProfile = false;
     viewingVehicles = false;
+    viewingDocuments = false;
     await widget.store.clear();
   }
 
@@ -152,6 +154,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (viewingDocuments && grant != null) {
+      return DocumentsPage(
+        api: widget.api,
+        token: grant!.token,
+        expired: () => run(forget),
+        back: () {
+          final saved = grant;
+          setState(() {
+            viewingDocuments = false;
+            approved = false;
+            viewingProfile = false;
+          });
+          if (saved != null) run(() => identify(saved));
+        },
+      );
+    }
     if (viewingVehicles && grant != null) {
       return VehiclesPage(
         api: widget.api,
@@ -270,6 +288,12 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                     },
                     expired: () => run(forget),
                   ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => viewingDocuments = true),
+                  child: const Text('Meus documentos'),
+                ),
                 TextButton(
                   onPressed: busy
                       ? null

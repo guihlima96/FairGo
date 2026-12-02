@@ -34,8 +34,41 @@ public class MainActivity extends FlutterActivity {
     }
 
     private MethodChannel.Result picker;
+    private File captureFile;
+    private static final int CAMERA = 5050;
+
+    private File photoFile() {
+        return new File(new File(getCacheDir(), "profile-camera"), "capture.jpg");
+    }
+
+    @Override protected void onDestroy() {
+        if (captureFile != null) captureFile.delete();
+        super.onDestroy();
+    }
+
     @Override protected void onActivityResult(int request, int status, android.content.Intent data) {
         super.onActivityResult(request,status,data);
+        if (request == CAMERA) {
+            if (picker == null || captureFile == null) return;
+            var reply = picker;
+            var file = captureFile;
+            picker = null;
+            captureFile = null;
+            try {
+                if (status != RESULT_OK) { reply.success(null); return; }
+                if (file.length() > 4194304) { reply.error("size", "Máximo 4 MiB", null); return; }
+                try (var input = new java.io.FileInputStream(file)) {
+                    var bytes = new byte[(int)file.length()];
+                    new java.io.DataInputStream(input).readFully(bytes);
+                    var value = new java.util.HashMap<String,Object>();
+                    value.put("nome", "Foto de perfil");
+                    value.put("bytes", bytes);
+                    reply.success(value);
+                }
+            } catch (java.io.IOException e) { reply.error("camera", "Captura indisponível", null); }
+            finally { file.delete(); }
+            return;
+        }
         if (request!=4731 || picker==null) return;
         final var reply=picker;
         picker=null;
@@ -76,6 +109,7 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        photoFile().delete();
         location = new ForegroundLocation(this);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/location")
             .setMethodCallHandler((call, result) -> {
@@ -87,13 +121,31 @@ public class MainActivity extends FlutterActivity {
             });
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"br.fairgo.driver/pdf")
             .setMethodCallHandler((call,result)->{
-                if(!"select".equals(call.method)){result.notImplemented();return;}
+                if(!java.util.Arrays.asList("select","personal","camera").contains(call.method)){result.notImplemented();return;}
                 if(picker!=null){result.error("busy","Seleção em andamento",null);return;}
                 picker=result;
                 try {
-                    startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
-                            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/pdf"),4731);
-                } catch(android.content.ActivityNotFoundException e){picker=null;result.error("document","Seletor indisponível",null);}
+                    if ("camera".equals(call.method)) {
+                        captureFile = photoFile();
+                        captureFile.getParentFile().mkdirs();
+                        captureFile.delete();
+                        var uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName()+".camera", captureFile);
+                        var intent = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri);
+                        intent.setClipData(android.content.ClipData.newRawUri("captura", uri));
+                        intent.addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION | android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(intent, CAMERA);
+                        return;
+                    }
+                    var intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/pdf");
+                    if ("personal".equals(call.method)) {
+                        boolean jpegOnly = Boolean.TRUE.equals(call.arguments);
+                        intent.setType(jpegOnly ? "image/jpeg" : "*/*");
+                        if (!jpegOnly) intent.putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg","application/pdf"});
+                    }
+                    startActivityForResult(intent,4731);
+                } catch(RuntimeException e){if(captureFile!=null){captureFile.delete();captureFile=null;}picker=null;result.error("document","Seletor indisponível",null);}
             });
         AtomicFile file = new AtomicFile(new File(getNoBackupFilesDir(), "driver-session"));
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/session")
