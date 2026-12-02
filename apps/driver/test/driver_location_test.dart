@@ -1,9 +1,37 @@
+import 'dart:async';
+
 import 'package:fairgo_driver/core/driver_location.dart';
 import 'package:fairgo_driver/features/central/location_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('uma consulta em andamento e cancelamento ao sair', (t) async {
+    final pending = Completer<Object>();
+    final calls = <String>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'current') return pending.future;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+    );
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocationPanel())),
+    );
+    await t.tap(find.byType(TextButton));
+    await t.pump();
+    expect(t.widget<TextButton>(find.byType(TextButton)).onPressed, isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    expect(calls, ['current', 'cancel']);
+    pending.complete('unavailable');
+    await t.pump();
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('consulta manual, falhas recuperáveis e precisão concedida', (
     t,
   ) async {
