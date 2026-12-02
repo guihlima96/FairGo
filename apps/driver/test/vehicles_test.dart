@@ -22,6 +22,24 @@ class VehiclesApi extends DriverApi {
   bool uncertain = false, expired = false, offlineRefresh = false;
   DriverFailure? analyzeError, attachError;
   Completer<void>? attachGate;
+  @override
+  Future<void> attachManualCrlv(
+    String token,
+    String vehicleId,
+    Uint8List bytes,
+  ) async {
+    expect(vehicleId, saved!.id);
+    attachments++;
+    saved = Vehicle(
+      vehicleId,
+      saved!.plate,
+      'PENDENTE',
+      saved!.data,
+      'revisao-nova',
+    );
+    if (uncertain) throw const DriverFailure('Resultado incerto');
+  }
+
   int posts = 0, analyses = 0, attachments = 0;
   @override
   Future<void> attachPdf(
@@ -80,6 +98,50 @@ class VehiclesApi extends DriverApi {
 }
 
 void main() {
+  testWidgets('CRLV manual independente: cancelar, substituir e reconciliar', (
+    t,
+  ) async {
+    const channel = MethodChannel('br.fairgo.driver/pdf');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'personal');
+      return {
+        'nome': 'CRLV sintético.jpg',
+        'bytes': Uint8List.fromList([255, 216, 255]),
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final api = VehiclesApi(assisted: false)
+      ..saved = Vehicle(id, 'ABC1234', 'APROVADO', null, 'anterior')
+      ..uncertain = true;
+    await t.pumpWidget(
+      MaterialApp(
+        home: VehiclesPage(
+          api: api,
+          token: 'fixture',
+          back: () {},
+          expired: () async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final button = find.text(label);
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    await tap('ABC1234');
+    await tap('Substituir CRLV manualmente');
+    await tap('Cancelar envio manual');
+    expect(api.attachments, 0);
+    await tap('Substituir CRLV manualmente');
+    await tap('Confirmar envio manual');
+    expect(api.attachments, 1);
+    expect(api.analyses, 0);
+    expect(find.text('Situação cadastral: PENDENTE'), findsOneWidget);
+  });
   testWidgets('seletor, cancelamento, troca, prévia e ano para conferência', (
     t,
   ) async {

@@ -83,7 +83,7 @@ class DriverApi {
       }
       if (pdf != null) {
         final filename = path.startsWith('veiculos/')
-            ? 'crlv.pdf'
+            ? (jpeg ? 'crlv.jpg' : 'crlv.pdf')
             : (jpeg ? 'documento.jpg' : 'documento.pdf');
         final boundary =
             'FairGo${base64UrlEncode(List.generate(24, (_) => random.nextInt(256)))}';
@@ -240,6 +240,22 @@ class DriverApi {
     expected: 200,
     readJson: true,
   ) as Map<String, dynamic>;
+  Future<void> attachManualCrlv(
+    String token,
+    String vehicleId,
+    Uint8List bytes,
+  ) async {
+    await _exchange(
+      'PUT',
+      'veiculos/${Vehicle.checkedId(vehicleId)}/crlv',
+      token: token,
+      pdf: bytes,
+      jpeg: bytes.first == 0xff,
+      expected: 200,
+      readJson: true,
+    );
+  }
+
   Future<void> attachPdf(
     String token,
     Vehicle v,

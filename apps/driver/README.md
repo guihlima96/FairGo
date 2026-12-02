@@ -93,3 +93,7 @@ No Galaxy S10e, use uma conta fictícia e arquivos sintéticos de até 4 MiB.
 3. Em Foto de perfil, fotografe um retrato sintético, confira a prévia, tire outra foto e confirme. Confira a saída por cancelamento. A origem por câmera no app não constitui prova de autenticidade no servidor.
 4. No Admin, consulte o mesmo motorista e confira os documentos e a revisão recebida. Registre uma rejeição de teste com orientação pública. Reabra Meus documentos, confira a orientação e substitua o documento afetado.
 5. Em uma conta aprovada de teste, substitua um documento e volte ao perfil. Confira o estado pendente no Driver e no Admin. Teste perda de conexão, sessão expirada e arquivo acima do limite. Após resultado incerto consulte a situação antes de reenviar.
+
+### CRLV manual em homologação interna
+
+Em Meus veículos, abra um veículo, toque em **Anexar CRLV manualmente**, selecione um JPEG ou PDF sintético de até 4 MiB e confira o nome antes de confirmar. Para trocar o arquivo antes do envio, cancele e selecione outro. Quando já houver revisão, use **Substituir CRLV manualmente**. Confira a situação retornada e a nova revisão no Admin. Se a conexão cair, confira a revisão antes de repetir. O envio manual funciona com a análise assistida desativada e não verifica autenticidade.

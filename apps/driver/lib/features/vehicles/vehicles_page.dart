@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
+import '../../core/document_picker.dart';
 import '../../core/theme.dart';
 import 'vehicle_card.dart';
 import '../../shared/input_mask.dart';
@@ -72,11 +73,13 @@ class _VehiclesState extends State<VehiclesPage> {
     }
   }
 
+  SelectedDocument? manual;
   Uint8List? pdf;
   String? filename;
   Map<String, dynamic>? preview;
 
   void discard() {
+    manual = null;
     if (view == _View.create && plate.text == preview?['placa']?['texto']) {
       plate.clear();
     }
@@ -141,13 +144,25 @@ class _VehiclesState extends State<VehiclesPage> {
       return;
     }
     final v = selected!;
-    try {
-      await widget.api.attachPdf(
+    await sendAndRefresh(
+      v,
+      () => widget.api.attachPdf(
         widget.token,
         v,
         pdf!,
         preview!['prova'] as String,
-      );
+      ),
+    );
+  }
+
+  Future<void> pickManual() async {
+    final file = await pickDocument();
+    if (file != null && mounted) manual = file;
+  }
+
+  Future<void> sendAndRefresh(Vehicle v, Future<void> Function() send) async {
+    try {
+      await send();
     } on DriverFailure catch (e) {
       if (e.status == 401) rethrow;
       if (!mounted) return;
@@ -432,7 +447,49 @@ class _VehiclesState extends State<VehiclesPage> {
                         ? 'CRLV ainda não anexado'
                         : 'CRLV anexado',
                   ),
-                  ...documentActions(),
+                  if (pdf == null && manual == null)
+                    TextButton.icon(
+                      onPressed: busy || hasUnsavedChanges
+                          ? null
+                          : () => run(pickManual),
+                      icon: const Icon(Icons.attach_file),
+                      label: Text(
+                        selected!.crlv == null
+                            ? 'Anexar CRLV manualmente'
+                            : 'Substituir CRLV manualmente',
+                      ),
+                    ),
+                  if (pdf == null && manual == null)
+                    const Text('Envio manual: JPEG ou PDF de até 4 MiB.'),
+                  if (hasUnsavedChanges && pdf == null)
+                    const Text(
+                      'Salve os dados técnicos antes do envio manual.',
+                    ),
+                  if (manual != null) ...[
+                    Text(manual!.name),
+                    FilledButton(
+                      onPressed: busy || hasUnsavedChanges
+                          ? null
+                          : () => run(
+                              () => sendAndRefresh(
+                                selected!,
+                                () => widget.api.attachManualCrlv(
+                                  widget.token,
+                                  selected!.id,
+                                  manual!.bytes,
+                                ),
+                              ),
+                            ),
+                      child: const Text('Confirmar envio manual'),
+                    ),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => manual = null),
+                      child: const Text('Cancelar envio manual'),
+                    ),
+                  ],
+                  if (manual == null) ...documentActions(),
                   if (selected!.data == null)
                     const Text('Dados técnicos ainda não informados.'),
                   const SizedBox(height: 12),
