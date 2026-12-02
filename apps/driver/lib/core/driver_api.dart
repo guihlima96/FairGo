@@ -275,7 +275,7 @@ class DriverApi {
   }) async {
     final query = <String, String>{
       if (ear != null) 'ear': ear.toString(),
-      if (validity != null) 'validade': validity,
+      'validade': ?validity,
     };
     final path = Uri(
       path: 'me/documentos/$type',

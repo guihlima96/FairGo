@@ -223,7 +223,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     bytes!,
                     height: 180,
                     cacheWidth: 400,
-                    errorBuilder: (_, __, ___) =>
+                    errorBuilder: (_, _, _) =>
                         const Text('Prévia indisponível'),
                   ),
                 if (filename != null) Text(filename!),
@@ -256,8 +256,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
                               firstDate: DateTime(1900),
                               lastDate: DateTime(2200),
                             );
-                            if (date != null && mounted)
+                            if (date != null && mounted) {
                               setState(() => validity = date);
+                            }
                           },
                     child: Text(
                       validity?.toIso8601String().substring(0, 10) ??
