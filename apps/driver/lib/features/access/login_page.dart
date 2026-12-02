@@ -170,8 +170,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     return PopScope(
       canPop: !busy && !viewingProfile,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && viewingProfile && !busy)
+        if (!popped && viewingProfile && !busy) {
           setState(() => viewingProfile = false);
+        }
       },
       child: Scaffold(
         appBar: AppBar(
