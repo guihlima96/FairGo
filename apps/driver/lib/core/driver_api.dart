@@ -320,7 +320,9 @@ class DriverApi {
       body: {'identificador': id, 'senha': password},
     ),
   );
-  Future<({String nome, bool verificado})> perfil(String token) async {
+  Future<({String nome, bool verificado, bool aprovado})> perfil(
+    String token,
+  ) async {
     final data = await _request(
       'GET',
       'me',
@@ -333,6 +335,7 @@ class DriverApi {
     }
     return (
       nome: data['nome'] as String,
+      aprovado: data['situacao'] == 'APROVADO',
       verificado: data['emailVerificado'] as bool,
     );
   }

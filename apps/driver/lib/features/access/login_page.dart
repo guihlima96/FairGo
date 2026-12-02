@@ -8,6 +8,7 @@ import '../../core/session_store.dart';
 import '../../shared/driver_mark.dart';
 import '../../shared/sensitive_field.dart';
 import 'email_access.dart';
+import '../central/driver_central.dart';
 import '../vehicles/vehicles_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   String? notice, name;
   bool verified = false;
   bool viewingVehicles = false;
+  bool approved = false, viewingProfile = false;
   Grant? grant;
   Timer? timer;
 
@@ -57,6 +59,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     timer?.cancel();
     name = null;
     grant = null;
+    approved = false;
+    viewingProfile = false;
     viewingVehicles = false;
     await widget.store.clear();
   }
@@ -76,6 +80,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           grant = saved;
           name = who.nome;
           verified = who.verificado;
+          approved = who.aprovado;
           timer?.cancel();
           timer = Timer(remaining, expire);
           return;
@@ -155,15 +160,34 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         expired: () => run(forget),
       );
     }
+    if (grant != null && approved && !viewingProfile) {
+      return DriverCentral(
+        profile: () => setState(() => viewingProfile = true),
+        vehicles: () => setState(() => viewingVehicles = true),
+        logout: logout,
+      );
+    }
     return PopScope(
-      canPop: !busy,
+      canPop: !busy && !viewingProfile,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && viewingProfile && !busy)
+          setState(() => viewingProfile = false);
+      },
       child: Scaffold(
         appBar: AppBar(
           title: Text(name == null ? 'Entrar' : 'Minha conta'),
           leading: IconButton(
             tooltip: 'Voltar',
             icon: const Icon(Icons.arrow_back),
-            onPressed: busy ? null : () => Navigator.pop(context),
+            onPressed: busy
+                ? null
+                : () {
+                    if (viewingProfile) {
+                      setState(() => viewingProfile = false);
+                    } else {
+                      Navigator.pop(context);
+                    }
+                  },
           ),
         ),
         body: SafeArea(

@@ -27,6 +27,7 @@ class FakeApi extends DriverApi {
   FakeApi() : super(DriverApiConfig.parse('', development: true));
   final pending = Completer<Grant>();
   int calls = 0;
+  bool approved = false;
   String? revoked;
   @override
   Future<Grant> login(String id, String password) {
@@ -35,8 +36,9 @@ class FakeApi extends DriverApi {
   }
 
   @override
-  Future<({String nome, bool verificado})> perfil(String token) async =>
-      (nome: 'Motorista de teste', verificado: true);
+  Future<({String nome, bool verificado, bool aprovado})> perfil(
+    String token,
+  ) async => (nome: 'Motorista de teste', verificado: true, aprovado: approved);
   @override
   Future<void> logout(String token) async {
     revoked = token;
@@ -44,6 +46,26 @@ class FakeApi extends DriverApi {
 }
 
 void main() {
+  testWidgets('sessão aprovada abre central e volta do perfil', (t) async {
+    final api = FakeApi()..approved = true;
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: LoginPage(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Offline'), findsOneWidget);
+    await t.tap(find.byTooltip('Perfil'));
+    await t.pumpAndSettle();
+    expect(find.text('Minha conta'), findsOneWidget);
+    await t.tap(find.byTooltip('Voltar'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Sair'));
+    await t.pumpAndSettle();
+    expect(store.value, isNull);
+  });
   testWidgets('protege senha, envia uma vez, identifica e encerra sessão', (
     tester,
   ) async {
