@@ -339,7 +339,7 @@ void main() {
     await t.pumpAndSettle();
     final save = find.text('Salvar dados técnicos');
     for (var i = 0; i < 20 && save.hitTestable().evaluate().isEmpty; i++) {
-      await t.drag(find.byType(ListView), const Offset(0, -100));
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -100));
       await t.pumpAndSettle();
     }
     expect(save.hitTestable(), findsOneWidget);
@@ -347,7 +347,7 @@ void main() {
     await t.pumpAndSettle();
     final mensagem = find.text('Confira o ano de fabricação.');
     for (var i = 0; i < 20 && mensagem.hitTestable().evaluate().isEmpty; i++) {
-      await t.drag(find.byType(ListView), const Offset(0, -100));
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -100));
       await t.pumpAndSettle();
     }
     expect(mensagem.hitTestable(), findsOneWidget);
@@ -461,11 +461,11 @@ void main() {
       Future<void> tap(String label) async {
         final w = find.text(label);
         if (w.evaluate().isEmpty) {
-          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, 600));
           await t.pumpAndSettle();
         }
         for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
-          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
           await t.pumpAndSettle();
         }
         await t.ensureVisible(w);
@@ -474,7 +474,7 @@ void main() {
       }
 
       Future<void> scrollTop() async {
-        await t.drag(find.byType(ListView), const Offset(0, 400));
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 400));
         await t.pumpAndSettle();
       }
 
@@ -577,11 +577,11 @@ void main() {
       Future<void> tap(String label) async {
         final w = find.text(label);
         if (w.evaluate().isEmpty) {
-          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, 600));
           await t.pumpAndSettle();
         }
         for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
-          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
           await t.pumpAndSettle();
         }
         await t.ensureVisible(w);
@@ -669,11 +669,11 @@ void main() {
       Future<void> tap(String label) async {
         final w = find.text(label);
         if (w.evaluate().isEmpty) {
-          await t.drag(find.byType(ListView), const Offset(0, 600));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, 600));
           await t.pumpAndSettle();
         }
         for (var i = 0; i < 15 && w.evaluate().isEmpty; i++) {
-          await t.drag(find.byType(ListView), const Offset(0, -120));
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
           await t.pumpAndSettle();
         }
         await t.ensureVisible(w);
