@@ -38,3 +38,7 @@ Na área Meus veículos, os cartões da listagem permanecem os da UI-001.1 e o f
 ## UI-002.1 — Painel FairGo Admin
 
 O painel administrativo em `/admin/index.html` aplica os mesmos papéis cromáticos (`#101A2C` fundo, `#14233E` superfície de cartões e campos, `#1854DF` ação primária, `#679BFF` foco e realce, `#B9C6DA` contornos e textos auxiliares) e raio de `14px`, com folha de estilos extraída para `/admin/painel.css`. A grade responsiva organiza cabeçalho com símbolo F, barra de acesso, menu lateral com fila administrativa por estado e consulta por UUID, e área de análise com grade documental, visor integrado, conferência visual de identidade, decisão cadastral e histórico. IDs, seletores e comportamento JavaScript permanecem preservados.
+
+## Central do motorista aprovado
+
+A área reservada ao mapa ocupa o corpo da tela sobre superfície neutra. Offline é um indicador sem ação. A barra reúne marca, perfil, veículos e saída com rótulos acessíveis. O perfil preserva os controles cadastrais existentes.

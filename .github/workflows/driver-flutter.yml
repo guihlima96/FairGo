@@ -32,6 +32,12 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
+      - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_CENTRAL=true test/central_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captura-central-driver
+          path: apps/driver/test/capturas/*.png
+          if-no-files-found: error
       - name: Compilar APK debug ARM64
         run: flutter build apk --debug --no-pub --target-platform android-arm64 --dart-define=FAIRGO_API_ORIGIN=http://127.0.0.1:8080
       - name: Verificar ABI e API mínima no APK
