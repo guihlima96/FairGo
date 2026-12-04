@@ -109,3 +109,5 @@ Na homologação, a camada padrão usa HTTPS em tile.openstreetmap.org, identifi
 Homologação no S10e: entrar como motorista aprovado, conferir o título e a atribuição em retrato e paisagem, ampliar, arrastar, obter a posição e recentralizar. Negar permissão e navegar. Interromper a rede e mover para uma região fora do cache, testar o acesso ao perfil e repetir após reconectar. Usar localização fictícia nos testes automatizados.
 
 Referências: [Leaflet](https://leafletjs.com/), [atribuição e licença OSM](https://www.openstreetmap.org/copyright), [política de tiles](https://operations.osmfoundation.org/policies/tiles/).
+
+Capturas do componente em Chromium, com posição sintética: [São José dos Campos](../../docs/capturas/mapa-posicao.webp) e [indisponibilidade de tiles](../../docs/capturas/mapa-indisponivel.png). As imagens do teste de widget Flutter representam a composição da central; a WebView Android requer homologação física.

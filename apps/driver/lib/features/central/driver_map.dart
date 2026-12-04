@@ -24,10 +24,11 @@ class _DriverMapState extends State<DriverMap> {
         'approximate': position.approximate,
       });
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Não foi possível centralizar o mapa.')),
         );
+      }
     }
   }
 

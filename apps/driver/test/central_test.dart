@@ -1,5 +1,7 @@
 import 'map_test_support.dart';
 
+import 'package:fairgo_driver/core/driver_location.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -9,6 +11,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('posição e recentralização reutilizam uma única consulta', (
+    t,
+  ) async {
+    simulateAndroidMap(t);
+    final messenger = t.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+      requests++;
+      return {'latitude': -23.19, 'longitude': -45.88, 'approximate': true};
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverCentral(profile: () {}, vehicles: () {}, logout: () {}),
+      ),
+    );
+    await t.pumpAndSettle();
+    final map = t.widget<AndroidView>(find.byType(AndroidView));
+    final moves = <MethodCall>[];
+    const channel = MethodChannel('br.fairgo.driver/map/42');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      moves.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    map.onPlatformViewCreated!(42);
+    await t.tap(find.text('Obter localização'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Recentralizar'));
+    await t.pumpAndSettle();
+    expect(requests, 1);
+    expect(moves.map((c) => c.method), ['showFix', 'showFix']);
+    expect(moves.last.arguments, {
+      'latitude': -23.19,
+      'longitude': -45.88,
+      'approximate': true,
+    });
+  });
+
   for (final size in [const Size(360, 740), const Size(740, 360)]) {
     testWidgets('central offline em $size', (t) async {
       simulateAndroidMap(t);
