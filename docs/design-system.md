@@ -46,3 +46,7 @@ A área reservada ao mapa ocupa o corpo da tela sobre superfície neutra. Offlin
 ### MAP-001.0 — Mapa da central
 
 A cartografia padrão OpenStreetMap ocupa o corpo da central. Offline indica a disponibilidade operacional. Perfil, veículos e saída permanecem na barra superior, com o título ajustado à largura disponível. A posição aparece apenas após consulta autorizada. A localização aproximada recebe identificação própria. Recentralizar usa a última posição obtida nesta tela. A referência inicial é São José dos Campos.
+
+### MAP-001.2 — Central nativa
+
+A central usa MapLibre Native com o estilo Liberty. Atribuição, gestos, posição sob demanda e recentralização acompanham o mapa. Falhas de carregamento apresentam a opção de tentar novamente mantendo o acesso ao perfil.

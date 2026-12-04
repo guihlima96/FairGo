@@ -44,7 +44,7 @@ void main() {
     await t.tap(find.byTooltip('Recentralizar'));
     await t.pumpAndSettle();
     expect(requests, 1);
-    expect(moves.map((c) => c.method), ['showFix', 'showFix']);
+    expect(moves.map((c) => c.method), ['styleFailed', 'showFix', 'showFix']);
     expect(moves.last.arguments, {
       'latitude': -23.19,
       'longitude': -45.88,
