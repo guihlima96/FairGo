@@ -1,6 +1,8 @@
 package br.fairgo.driver;
 
 import android.content.Context;
+import android.content.ComponentCallbacks;
+import android.content.res.Configuration;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import android.graphics.Color;
@@ -44,7 +46,8 @@ final class DriverMap extends PlatformViewFactory {
         return new NativeMapView(context, messenger, id, lifecycle);
     }
 
-    private static final class NativeMapView implements PlatformView {
+    private static final class NativeMapView implements PlatformView, ComponentCallbacks {
+        private final Context application;
         private final MapView mapView;
         private final Lifecycle lifecycle;
         private final LifecycleEventObserver observer;
@@ -62,7 +65,8 @@ final class DriverMap extends PlatformViewFactory {
         private boolean hasPendingFix;
 
         NativeMapView(Context context, BinaryMessenger messenger, int id, Lifecycle lifecycle) {
-            MapLibre.getInstance(context.getApplicationContext());
+            application = context.getApplicationContext();
+            MapLibre.getInstance(application);
             mapView = new MapView(context);
             mapView.onCreate(null);
             this.lifecycle = lifecycle;
@@ -113,6 +117,7 @@ final class DriverMap extends PlatformViewFactory {
                 channel.invokeMethod("onLoadError", null);
             };
             mapView.addOnDidFailLoadingMapListener(failureListener);
+            application.registerComponentCallbacks(this);
             lifecycle.addObserver(observer);
 
             mapView.getMapAsync(map -> {
@@ -165,6 +170,14 @@ final class DriverMap extends PlatformViewFactory {
                     new LatLng(pendingLat, pendingLon), pendingApprox ? 13.0 : 16.0));
         }
 
+        @Override public void onLowMemory() {
+            if (!disposed) mapView.onLowMemory();
+        }
+
+        @Override public void onConfigurationChanged(Configuration config) {
+            // O MapView recebe a configuração como View da Activity.
+        }
+
         @Override
         public View getView() {
             return mapView;
@@ -175,6 +188,7 @@ final class DriverMap extends PlatformViewFactory {
             if (disposed) return;
             disposed = true;
             lifecycle.removeObserver(observer);
+            application.unregisterComponentCallbacks(this);
             mapView.removeOnDidFailLoadingMapListener(failureListener);
             channel.setMethodCallHandler(null);
             loadedStyle = null;
