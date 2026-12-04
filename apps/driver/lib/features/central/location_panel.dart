@@ -5,8 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/driver_location.dart';
 
 class LocationPanel extends StatefulWidget {
-  const LocationPanel({super.key, this.service = const DriverLocation()});
+  const LocationPanel({
+    super.key,
+    this.service = const DriverLocation(),
+    this.onFix,
+  });
   final DriverLocation service;
+  final ValueChanged<LocationFix>? onFix;
 
   @override
   State<LocationPanel> createState() => _LocationPanelState();
@@ -21,6 +26,7 @@ class _LocationPanelState extends State<LocationPanel> {
     setState(() => busy = true);
     final outcome = await widget.service.current();
     if (!mounted) return;
+    if (outcome is LocationFix) widget.onFix?.call(outcome);
     setState(() {
       busy = false;
       message = switch (outcome) {

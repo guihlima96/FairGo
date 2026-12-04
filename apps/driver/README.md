@@ -97,3 +97,17 @@ No Galaxy S10e, use uma conta fictícia e arquivos sintéticos de até 4 MiB.
 ### CRLV manual em homologação interna
 
 Em Meus veículos, abra um veículo, toque em **Anexar CRLV manualmente**, selecione um JPEG ou PDF sintético de até 4 MiB e confira o nome antes de confirmar. Para trocar o arquivo antes do envio, cancele e selecione outro. Quando já houver revisão, use **Substituir CRLV manualmente**. Confira a situação retornada e a nova revisão no Admin. Se a conexão cair, confira a revisão antes de repetir. O envio manual funciona com a análise assistida desativada e não verifica autenticidade.
+
+### MAP-001.0 — Cartografia de homologação
+
+A central combina o serviço pontual DriverLocation com Leaflet 1.9.4 (BSD-2-Clause) empacotado no APK e WebView do Android. O componente cartográfico recebe apenas latitude, longitude e indicação de precisão em memória. Perfil e sessão ficam no Flutter. O marcador usa um círculo vetorial. Atribuição e link de direitos autorais permanecem visíveis no mapa.
+
+A escolha reutiliza a stack Flutter/Android API 29, evita chaves de SDK comercial e permite reutilizar os arquivos HTML/JS em outras superfícies. O custo de renderização inclui uma WebView enquanto a central estiver aberta. O mapa raster carrega os blocos visíveis sob demanda e aproveita o cache HTTP do Android. Medição de memória e fluidez no S10e pendente. MapLibre com mapas vetoriais exigiria configurar estilo e origem de dados. Um SDK comercial acrescentaria gestão de chave e condições de faturamento.
+
+Na homologação, a camada padrão usa HTTPS em tile.openstreetmap.org, identificação FairGoDriver e atribuição aos colaboradores do OpenStreetMap (ODbL). Não há contratação nem cobrança configurada. O serviço comunitário tem capacidade limitada, política de uso e ausência de SLA. Antes de exposição pública, dimensionar a carga e aprovar uma origem sustentável. Não realizar pré-carregamento nem download em massa. O provedor recebe o IP e os índices dos blocos da região visualizada, inclusive ao centralizar. A posição do marcador permanece local. Offline operacional permite navegar com internet. Sem conectividade, áreas fora do cache podem ficar indisponíveis. A interface oferece nova tentativa e mantém acesso ao perfil.
+
+Homologação no S10e: entrar como motorista aprovado, conferir o título e a atribuição em retrato e paisagem, ampliar, arrastar, obter a posição e recentralizar. Negar permissão e navegar. Interromper a rede e mover para uma região fora do cache, testar o acesso ao perfil e repetir após reconectar. Usar localização fictícia nos testes automatizados.
+
+Referências: [Leaflet](https://leafletjs.com/), [atribuição e licença OSM](https://www.openstreetmap.org/copyright), [política de tiles](https://operations.osmfoundation.org/policies/tiles/).
+
+Capturas do componente em Chromium, com posição sintética: [São José dos Campos](../../docs/capturas/mapa-posicao.webp) e [indisponibilidade de tiles](../../docs/capturas/mapa-indisponivel.png). As imagens do teste de widget Flutter representam a composição da central; a WebView Android requer homologação física.
