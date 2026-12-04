@@ -98,20 +98,12 @@ No Galaxy S10e, use uma conta fictícia e arquivos sintéticos de até 4 MiB.
 
 Em Meus veículos, abra um veículo, toque em **Anexar CRLV manualmente**, selecione um JPEG ou PDF sintético de até 4 MiB e confira o nome antes de confirmar. Para trocar o arquivo antes do envio, cancele e selecione outro. Quando já houver revisão, use **Substituir CRLV manualmente**. Confira a situação retornada e a nova revisão no Admin. Se a conexão cair, confira a revisão antes de repetir. O envio manual funciona com a análise assistida desativada e não verifica autenticidade.
 
-### MAP-001.0 — Cartografia de homologação
+### MAP-001.2 — Mapa padrão do Driver
 
-A central combina o serviço pontual DriverLocation com Leaflet 1.9.4 (BSD-2-Clause) empacotado no APK e WebView do Android. O componente cartográfico recebe apenas latitude, longitude e indicação de precisão em memória. Perfil e sessão ficam no Flutter. O marcador usa um círculo vetorial. Atribuição e link de direitos autorais permanecem visíveis no mapa.
+O responsável aprovou a comparação no Galaxy S10e e autorizou a adoção do MapLibre Native. O aplicativo usa o SDK Android 11.11.0 via PlatformView e dispensa parâmetros para selecionar o mapa. A fábrica nativa lê o estilo Liberty do OpenFreeMap em CartografiaDriver.java. Os créditos da fonte e o controle de atribuição do SDK devem permanecer acessíveis.
 
-A escolha reutiliza a stack Flutter/Android API 29, evita chaves de SDK comercial e permite reutilizar os arquivos HTML/JS em outras superfícies. O custo de renderização inclui uma WebView enquanto a central estiver aberta. O mapa raster carrega os blocos visíveis sob demanda e aproveita o cache HTTP do Android. Medição de memória e fluidez no S10e pendente. MapLibre com mapas vetoriais exigiria configurar estilo e origem de dados. Um SDK comercial acrescentaria gestão de chave e condições de faturamento.
+A central mantém o estado operacional offline, os gestos de mapa, a consulta pontual de localização e a recentralização da última posição. O fornecedor recebe requisições da área visualizada. Uma falha de estilo permite tentar novamente. O perfil continua acessível.
 
-Na homologação, a camada padrão usa HTTPS em tile.openstreetmap.org, identificação FairGoDriver e atribuição aos colaboradores do OpenStreetMap (ODbL). Não há contratação nem cobrança configurada. O serviço comunitário tem capacidade limitada, política de uso e ausência de SLA. Antes de exposição pública, dimensionar a carga e aprovar uma origem sustentável. Não realizar pré-carregamento nem download em massa. O provedor recebe o IP e os índices dos blocos da região visualizada, inclusive ao centralizar. A posição do marcador permanece local. Offline operacional permite navegar com internet. Sem conectividade, áreas fora do cache podem ficar indisponíveis. A interface oferece nova tentativa e mantém acesso ao perfil.
+Ao homologar esta versão no S10e, alternar entre central e perfil, minimizar, retornar e encerrar a sessão com o estilo carregando. Conferir posição, recentralização, atribuição, indisponibilidade de rede e nova tentativa. A aprovação da comparação MAP-001.1 foi informada pelo responsável; a regressão física específica da gestão de recursos MAP-001.2 continua pendente.
 
-Homologação no S10e: entrar como motorista aprovado, conferir o título e a atribuição em retrato e paisagem, ampliar, arrastar, obter a posição e recentralizar. Negar permissão e navegar. Interromper a rede e mover para uma região fora do cache, testar o acesso ao perfil e repetir após reconectar. Usar localização fictícia nos testes automatizados.
-
-Referências: [Leaflet](https://leafletjs.com/), [atribuição e licença OSM](https://www.openstreetmap.org/copyright), [política de tiles](https://operations.osmfoundation.org/policies/tiles/).
-
-Capturas do componente em Chromium, com posição sintética: [São José dos Campos](../../docs/capturas/mapa-posicao.webp) e [indisponibilidade de tiles](../../docs/capturas/mapa-indisponivel.png). As imagens do teste de widget Flutter representam a composição da central; a WebView Android requer homologação física.
-
-### MAP-001.1 — PoC isolada MapLibre Native
-
-A PoC isolada do MapLibre Native Android SDK (`org.maplibre.gl:android-sdk:11.11.0`) preserva integralmente o Leaflet padrão e só é ativada explicitamente com `--dart-define=FAIRGO_MAP_POC=maplibre` no `flutter run` ou `flutter build`. O estudo comparativo completo (Leaflet vs MapLibre GL JS vs MapLibre Native, `maplibre` vs `maplibre_gl`, compatibilidade JDK 17 / API 29, fornecedores de tiles e estudo futuro de OSRM) está em [estudo-cartografia-maplibre.md](../../docs/estudo-cartografia-maplibre.md).
+O estudo e as capturas MAP-001.0 documentam as etapas anteriores: [estudo comparativo](../../docs/estudo-cartografia-maplibre.md).

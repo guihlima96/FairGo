@@ -1,101 +1,185 @@
 package br.fairgo.driver;
 
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
+import android.graphics.Color;
 import android.view.View;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMessageCodec;
 import io.flutter.plugin.platform.PlatformView;
 import io.flutter.plugin.platform.PlatformViewFactory;
-import java.io.IOException;
+import org.maplibre.android.MapLibre;
+import org.maplibre.android.camera.CameraPosition;
+import org.maplibre.android.camera.CameraUpdateFactory;
+import org.maplibre.android.geometry.LatLng;
+import org.maplibre.android.maps.MapLibreMap;
+import org.maplibre.android.maps.MapView;
+import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.layers.CircleLayer;
+import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.geojson.Feature;
+import org.maplibre.geojson.Point;
 
 final class DriverMap extends PlatformViewFactory {
+    private final Lifecycle lifecycle;
+    private static final String SOURCE_ID = "fairgo-driver-fix-source";
+    private static final String LAYER_ID = "fairgo-driver-fix-layer";
+    private static final double INITIAL_LAT = -23.19;
+    private static final double INITIAL_LON = -45.886;
+    private static final double INITIAL_ZOOM = 13.0;
+
     private final BinaryMessenger messenger;
-    DriverMap(BinaryMessenger messenger) {
+
+    DriverMap(BinaryMessenger messenger, Lifecycle lifecycle) {
         super(StandardMessageCodec.INSTANCE);
         this.messenger = messenger;
+        this.lifecycle = lifecycle;
     }
 
-    @Override public PlatformView create(Context context, int id, Object args) {
-        return new MapView(context, messenger, id);
+    @Override
+    public PlatformView create(Context context, int id, Object args) {
+        return new NativeMapView(context, messenger, id, lifecycle);
     }
 
-    private static final class MapView implements PlatformView {
-        private static final String ORIGIN = "https://appassets.androidplatform.net/";
-        private final WebView web;
+    private static final class NativeMapView implements PlatformView {
+        private final MapView mapView;
+        private final Lifecycle lifecycle;
+        private final LifecycleEventObserver observer;
+        private final MapView.OnDidFailLoadingMapListener failureListener;
+        private final MapSurfaceLifecycle surface;
+        private boolean disposed;
+        private boolean failed;
+        private int styleRequest;
         private final MethodChannel channel;
-        private String pending;
-        private boolean ready;
+        private MapLibreMap mapLibreMap;
+        private Style loadedStyle;
+        private double pendingLat;
+        private double pendingLon;
+        private boolean pendingApprox;
+        private boolean hasPendingFix;
 
-        MapView(Context context, BinaryMessenger messenger, int id) {
-            web = new WebView(context);
-            var settings = web.getSettings();
-            settings.setJavaScriptEnabled(true);
-            settings.setAllowFileAccess(false);
-            settings.setAllowContentAccess(false);
-            settings.setGeolocationEnabled(false);
-            settings.setUserAgentString(settings.getUserAgentString() + " FairGoDriver/1.0 (+https://github.com/guihlima96/FairGo)");
-            web.setWebViewClient(new WebViewClient() {
-                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                    Uri uri = request.getUrl();
-                    if ("https".equals(uri.getScheme()) && "tile.openstreetmap.org".equals(uri.getHost())) return null;
-                    String path = uri.getPath();
-                    if (uri.toString().startsWith(ORIGIN) && path != null &&
-                        path.matches("/(index\\.html|leaflet\\.js|map\\.js|leaflet\\.css|map\\.css)")) {
-                        try {
-                            String mime = path.endsWith(".js") ? "application/javascript" :
-                                path.endsWith(".css") ? "text/css" : "text/html";
-                            return new WebResourceResponse(mime,"UTF-8",context.getAssets().open("map" + path));
-                        } catch (IOException ignored) {}
-                    }
-                    return new WebResourceResponse("text/plain","UTF-8",null);
+        NativeMapView(Context context, BinaryMessenger messenger, int id, Lifecycle lifecycle) {
+            MapLibre.getInstance(context.getApplicationContext());
+            mapView = new MapView(context);
+            mapView.onCreate(null);
+            this.lifecycle = lifecycle;
+            surface = new MapSurfaceLifecycle(mapView::onStart, mapView::onResume,
+                mapView::onPause, mapView::onStop, mapView::onDestroy);
+            observer = (owner, event) -> {
+                switch (event) {
+                    case ON_START -> surface.start();
+                    case ON_RESUME -> surface.resume();
+                    case ON_PAUSE -> surface.pause();
+                    case ON_STOP -> surface.stop();
+                    case ON_DESTROY -> dispose();
+                    default -> { }
                 }
-                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    if ("https://www.openstreetmap.org/copyright".equals(request.getUrl().toString())) {
-                        try { context.startActivity(new Intent(Intent.ACTION_VIEW,request.getUrl())
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-                        catch (android.content.ActivityNotFoundException ignored) {}
+            };
+
+            channel = new MethodChannel(messenger, "br.fairgo.driver/map/" + id);
+            channel.setMethodCallHandler((call, result) -> {
+                switch (call.method) {
+                    case "showFix" -> {
+                        Number lat = call.argument("latitude");
+                        Number lon = call.argument("longitude");
+                        if (lat == null || lon == null
+                                || !Double.isFinite(lat.doubleValue())
+                                || !Double.isFinite(lon.doubleValue())) {
+                            result.error("position", "Posição indisponível", null);
+                            return;
+                        }
+                        pendingLat = lat.doubleValue();
+                        pendingLon = lon.doubleValue();
+                        pendingApprox = Boolean.TRUE.equals(call.argument("approximate"));
+                        hasPendingFix = true;
+                        applyPendingFix();
+                        result.success(null);
                     }
-                    return true;
-                }
-                @Override public void onPageFinished(WebView view, String url) {
-                    ready = true;
-                    flush();
+                    case "styleFailed" -> result.success(failed);
+                    case "retryStyle" -> {
+                        loadStyle();
+                        result.success(null);
+                    }
+                    default -> result.notImplemented();
                 }
             });
-            channel = new MethodChannel(messenger,"br.fairgo.driver/map/" + id);
-            channel.setMethodCallHandler((call,result) -> {
-                if (!"showFix".equals(call.method)) { result.notImplemented(); return; }
-                Number lat = call.argument("latitude"), lon = call.argument("longitude");
-                if (lat == null || lon == null || !Double.isFinite(lat.doubleValue()) || !Double.isFinite(lon.doubleValue())) {
-                    result.error("position","Posição indisponível",null); return;
-                }
-                pending = "window.showFix && window.showFix(" + lat.doubleValue() + "," + lon.doubleValue()
-                    + "," + Boolean.TRUE.equals(call.argument("approximate")) + ")";
-                flush();
-                result.success(null);
+
+            failureListener = error -> {
+                if (disposed) return;
+                failed = true;
+                channel.invokeMethod("onLoadError", null);
+            };
+            mapView.addOnDidFailLoadingMapListener(failureListener);
+            lifecycle.addObserver(observer);
+
+            mapView.getMapAsync(map -> {
+                if (disposed) return;
+                mapLibreMap = map;
+                map.setCameraPosition(new CameraPosition.Builder()
+                        .target(new LatLng(INITIAL_LAT, INITIAL_LON))
+                        .zoom(INITIAL_ZOOM)
+                        .build());
+                loadStyle();
             });
-            web.loadUrl(ORIGIN + "index.html");
         }
 
-        private void flush() {
-            if (ready && pending != null) {
-                web.evaluateJavascript(pending,null);
-                pending = null;
+        private void loadStyle() {
+            if (disposed || mapLibreMap == null) return;
+            loadedStyle = null;
+            final int request = ++styleRequest;
+            mapLibreMap.setStyle(new Style.Builder().fromUri(CartografiaDriver.ESTILO), style -> {
+                if (disposed || request != styleRequest) return;
+                failed = false;
+                loadedStyle = style;
+                ensureFixLayer(style);
+                applyPendingFix();
+                channel.invokeMethod("onStyleLoaded", null);
+            });
+        }
+
+        private void ensureFixLayer(Style style) {
+            if (style.getSource(SOURCE_ID) == null) {
+                style.addSource(new GeoJsonSource(SOURCE_ID));
+            }
+            if (style.getLayer(LAYER_ID) == null) {
+                style.addLayer(new CircleLayer(LAYER_ID, SOURCE_ID).withProperties(
+                        PropertyFactory.circleRadius(8f),
+                        PropertyFactory.circleColor(Color.parseColor("#1854df")),
+                        PropertyFactory.circleStrokeWidth(3f),
+                        PropertyFactory.circleStrokeColor(Color.WHITE)));
             }
         }
-        @Override public View getView() { return web; }
-        @Override public void dispose() {
+
+        private void applyPendingFix() {
+            if (!hasPendingFix || mapLibreMap == null) return;
+            if (loadedStyle != null) {
+                GeoJsonSource source = loadedStyle.getSourceAs(SOURCE_ID);
+                if (source != null) {
+                    source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(pendingLon, pendingLat)));
+                }
+            }
+            mapLibreMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                    new LatLng(pendingLat, pendingLon), pendingApprox ? 13.0 : 16.0));
+        }
+
+        @Override
+        public View getView() {
+            return mapView;
+        }
+
+        @Override
+        public void dispose() {
+            if (disposed) return;
+            disposed = true;
+            lifecycle.removeObserver(observer);
+            mapView.removeOnDidFailLoadingMapListener(failureListener);
             channel.setMethodCallHandler(null);
-            pending = null;
-            web.stopLoading();
-            web.destroy();
+            loadedStyle = null;
+            mapLibreMap = null;
+            surface.destroy();
         }
     }
 }

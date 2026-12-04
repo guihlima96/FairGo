@@ -30,6 +30,10 @@ jobs:
           flutter --version --machine | jq -e '.frameworkVersion == "3.50.1" and .dartSdkVersion == "3.14.0"'
           flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
+      - name: Verificar ciclo de vida do mapa
+        run: |
+          javac -d "$RUNNER_TEMP" android/app/src/main/java/br/fairgo/driver/MapSurfaceLifecycle.java android/tests/MapSurfaceLifecycleTest.java
+          java -cp "$RUNNER_TEMP" br.fairgo.driver.MapSurfaceLifecycleTest
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_CENTRAL=true test/central_test.dart

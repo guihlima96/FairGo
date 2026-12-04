@@ -101,3 +101,7 @@ O **OSRM (Open Source Routing Machine)** utiliza licença **BSD-2-Clause** (comp
 1. **Curto prazo (homologação atual):** **manter o Leaflet (`MAP-001.0`)** como padrão na central offline para não aumentar o tamanho do APK nem bloquear a homologação física imediata no Galaxy S10e, preservando o contrato atual.
 2. **Médio/longo prazo (operação comercial, navegação e rotas):** **adotar MapLibre Native** com **tiles vetoriais próprios (Protomaps PMTiles / Martin)** e **OSRM self-hosted atrás do backend Java**.
 3. **Estratégia de adoção no Flutter:** manter a camada `PlatformView` (`AndroidView` + `MethodChannel`) com `org.maplibre.gl:android-sdk` caso o projeto permaneça em JDK 17 no Android, ou avaliar a migração para o pacote `maplibre` quando o build Android e o CI forem explicitamente atualizados para JDK 21 (decisão que exige autorização própria).
+
+### Decisão posterior — MAP-001.2
+
+O responsável informou a aprovação da comparação no Galaxy S10e e autorizou MapLibre Native como padrão. A PR de consolidação elimina o renderizador Leaflet do APK e usa OpenFreeMap/Liberty. Os números de desempenho físico não foram fornecidos.
