@@ -121,7 +121,6 @@ class _DriverMapState extends State<DriverMap> {
             child: LocationPanel(
               onFix: (position) {
                 setState(() => fix = position);
-                readStyleStatus(channel!);
                 center();
               },
             ),
