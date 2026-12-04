@@ -18,4 +18,7 @@ android {
         versionName = flutter.versionName
     }
 }
+dependencies {
+    implementation("org.maplibre.gl:android-sdk:11.11.0")
+}
 flutter { source = "../.." }

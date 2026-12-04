@@ -111,6 +111,8 @@ public class MainActivity extends FlutterActivity {
         super.configureFlutterEngine(engine);
         engine.getPlatformViewsController().getRegistry().registerViewFactory("br.fairgo.driver/map",
             new DriverMap(engine.getDartExecutor().getBinaryMessenger()));
+        engine.getPlatformViewsController().getRegistry().registerViewFactory("br.fairgo.driver/map_poc_maplibre",
+            new DriverMapLibrePoc(engine.getDartExecutor().getBinaryMessenger()));
         photoFile().delete();
         location = new ForegroundLocation(this);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/location")
