@@ -111,3 +111,7 @@ Homologação no S10e: entrar como motorista aprovado, conferir o título e a at
 Referências: [Leaflet](https://leafletjs.com/), [atribuição e licença OSM](https://www.openstreetmap.org/copyright), [política de tiles](https://operations.osmfoundation.org/policies/tiles/).
 
 Capturas do componente em Chromium, com posição sintética: [São José dos Campos](../../docs/capturas/mapa-posicao.webp) e [indisponibilidade de tiles](../../docs/capturas/mapa-indisponivel.png). As imagens do teste de widget Flutter representam a composição da central; a WebView Android requer homologação física.
+
+### MAP-001.1 — PoC isolada MapLibre Native
+
+A PoC isolada do MapLibre Native Android SDK (`org.maplibre.gl:android-sdk:11.11.0`) preserva integralmente o Leaflet padrão e só é ativada explicitamente com `--dart-define=FAIRGO_MAP_POC=maplibre` no `flutter run` ou `flutter build`. O estudo comparativo completo (Leaflet vs MapLibre GL JS vs MapLibre Native, `maplibre` vs `maplibre_gl`, compatibilidade JDK 17 / API 29, fornecedores de tiles e estudo futuro de OSRM) está em [estudo-cartografia-maplibre.md](../../docs/estudo-cartografia-maplibre.md).
