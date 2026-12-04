@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/driver_mark.dart';
-import 'location_panel.dart';
+import 'driver_map.dart';
 
 class DriverCentral extends StatelessWidget {
   const DriverCentral({
@@ -16,7 +16,12 @@ class DriverCentral extends StatelessWidget {
     backgroundColor: const Color(0xff202326),
     appBar: AppBar(
       leading: const Padding(padding: EdgeInsets.all(10), child: DriverMark()),
-      title: const Text('FairGo Driver'),
+      titleSpacing: 0,
+      title: const FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text('FairGo Driver'),
+      ),
       actions: [
         IconButton(
           tooltip: 'Perfil',
@@ -38,26 +43,7 @@ class DriverCentral extends StatelessWidget {
     body: SafeArea(
       child: Stack(
         children: [
-          const Positioned.fill(
-            top: 62,
-            child: Center(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.map_outlined,
-                      size: 48,
-                      color: Color(0xffb6bdc4),
-                    ),
-                    SizedBox(height: 12),
-                    Text('Mapa operacional indisponível'),
-                    LocationPanel(),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          const Positioned.fill(child: DriverMap()),
           Positioned(
             top: 16,
             left: 16,

@@ -42,3 +42,7 @@ O painel administrativo em `/admin/index.html` aplica os mesmos papéis cromáti
 ## Central do motorista aprovado
 
 A área reservada ao mapa ocupa o corpo da tela sobre superfície neutra. Offline é um indicador sem ação. A barra reúne marca, perfil, veículos e saída com rótulos acessíveis. O perfil preserva os controles cadastrais existentes.
+
+### MAP-001.0 — Mapa da central
+
+A cartografia padrão OpenStreetMap ocupa o corpo da central. Offline indica a disponibilidade operacional. Perfil, veículos e saída permanecem na barra superior, com o título ajustado à largura disponível. A posição aparece apenas após consulta autorizada. A localização aproximada recebe identificação própria. Recentralizar usa a última posição obtida nesta tela. A referência inicial é São José dos Campos.

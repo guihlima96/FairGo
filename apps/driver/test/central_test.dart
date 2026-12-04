@@ -1,3 +1,5 @@
+import 'map_test_support.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   for (final size in [const Size(360, 740), const Size(740, 360)]) {
     testWidgets('central offline em $size', (t) async {
+      simulateAndroidMap(t);
       if (const bool.fromEnvironment('CAPTURA_CENTRAL')) {
         await t.runAsync(() async {
           final bytes = await File(

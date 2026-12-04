@@ -1,3 +1,5 @@
+import 'map_test_support.dart';
+
 import 'dart:async';
 
 import 'package:fairgo_driver/core/api_config.dart';
@@ -47,6 +49,7 @@ class FakeApi extends DriverApi {
 
 void main() {
   testWidgets('sessão aprovada abre central e volta do perfil', (t) async {
+    simulateAndroidMap(t);
     final api = FakeApi()..approved = true;
     final store = MemoryStore()
       ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));

@@ -109,6 +109,8 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        engine.getPlatformViewsController().getRegistry().registerViewFactory("br.fairgo.driver/map",
+            new DriverMap(engine.getDartExecutor().getBinaryMessenger()));
         photoFile().delete();
         location = new ForegroundLocation(this);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "br.fairgo.driver/location")
