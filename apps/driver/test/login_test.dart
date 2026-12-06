@@ -61,9 +61,9 @@ void main() {
       if (capture) {
         await t.runAsync(() async {
           final fonts = FontLoader('Roboto');
-          for (final weight in ['regular', 'bold']) {
+          for (final weight in ['', '-Bold']) {
             final bytes = await File(
-              "${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/roboto-$weight.ttf",
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans$weight.ttf',
             ).readAsBytes();
             fonts.addFont(Future.value(ByteData.sublistView(bytes)));
           }
