@@ -202,6 +202,7 @@ class Painel(unittest.TestCase):
         self.assertFalse(residencia.is_enabled())
         self.assertFalse(residencia.is_selected())
         campo("identidade").click()
+        campo("motivo").send_keys("Conferência após substituição")
         campo("decisao").find_element(By.CSS_SELECTOR, "button[value='APROVADO']").click()
         self.assertEqual(campo("aviso").text, "Visualize e marque todos os documentos exigidos antes de aprovar.")
 
