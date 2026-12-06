@@ -38,6 +38,12 @@ jobs:
       - run: flutter test --no-pub
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_CENTRAL=true test/central_test.dart
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_DOCS=true test/documents_test.dart
+      - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_DATAS=true test/driver_date_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captura-datas-driver
+          path: apps/driver/test/capturas/data-*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: captura-documentos-driver

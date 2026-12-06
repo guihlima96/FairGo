@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
+import '../../core/driver_date.dart';
+import '../../shared/driver_date_picker.dart';
 import '../../core/document_picker.dart';
 
 const labels = {
@@ -99,7 +101,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
         type,
         bytes!,
         ear: type == 'CNH' ? ear : null,
-        validity: validity?.toIso8601String().substring(0, 10),
+        validity: validity == null ? null : DriverDate.iso(validity!),
       );
     } on DriverFailure catch (e) {
       if (e.status == 401) rethrow;
@@ -245,21 +247,20 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     onPressed: busy
                         ? null
                         : () async {
-                            final date = await showDatePicker(
-                              context: context,
-                              initialDate: validity ?? DateTime.now(),
-                              firstDate: DateTime(1900),
-                              lastDate: DateTime(2200),
+                            final date = await pickDriverDate(
+                              context,
+                              validity,
                             );
                             if (date != null && mounted) {
                               setState(() => validity = date);
                             }
                           },
                     child: Text(
-                      validity?.toIso8601String().substring(0, 10) ??
-                          (editing == 'CNH'
-                              ? 'Informar validade da CNH'
-                              : 'Informar validade, se aplicável'),
+                      validity != null
+                          ? DriverDate.display(validity!)
+                          : (editing == 'CNH'
+                                ? 'Informar validade da CNH'
+                                : 'Informar validade, se aplicável'),
                     ),
                   ),
                 FilledButton(
