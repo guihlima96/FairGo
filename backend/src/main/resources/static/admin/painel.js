@@ -126,7 +126,8 @@ setInterval(async () => {
         atualizando = false;
     }
 }, 15000);
-async function consultar(tipo, id, nome) {
+async function consultar(tipo, id, nome, opcoes = {}) {
+    const {preservarConferencias} = opcoes;
     limparDetalhe();
     const rota = tipo + "/" + encodeURIComponent(id);
     const cadastro = await (await api(rota)).json();
@@ -163,7 +164,13 @@ async function consultar(tipo, id, nome) {
         conferir.type = "checkbox";
         conferir.value = doc.id;
         conferir.dataset.tipo = doc.tipo;
-        conferir.disabled = true;
+        const preservado = Boolean(preservarConferencias
+            && preservarConferencias.tipo === tipo
+            && preservarConferencias.id === id
+            && preservarConferencias.token === el("token").value.trim()
+            && preservarConferencias.revisoes.has(doc.id));
+        conferir.disabled = !preservado;
+        conferir.checked = preservado;
         linha.append(botao("Visualizar " + doc.tipo, async () => {
             fecharImagem();
             const arquivo = await (await api(rota + "/documentos/" + doc.id)).blob();
@@ -235,11 +242,13 @@ el("conferencia").onsubmit = e => {
         el("aviso").textContent = "Abra e marque a CNH e a foto comparadas."; return;
     }
     const resultado = el("parecer").value;
+    const token = el("token").value.trim();
+    const revisoesConferidas = new Set(Array.from(marcados, c => c.value));
     if (!window.confirm("Registrar a conferência visual de " + el("titulo").textContent + "?")) return;
     executar(async () => {
         await api(rota + "/conferencias-identidade", {method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify({versaoNome, revisaoCnh: revisoes.CNH, revisaoFoto: revisoes.FOTO_PERFIL, resultado})});
-        await consultar(tipo, id, nome);
+        await consultar(tipo, id, nome, {preservarConferencias: {tipo, id, token, revisoes: revisoesConferidas}});
         el("aviso").textContent = "Conferência registrada.";
     });
 };
