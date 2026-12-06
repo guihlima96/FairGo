@@ -15,6 +15,9 @@ class FairGoDriverApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'FairGo Driver',
+    locale: const Locale('pt', 'BR'),
+    supportedLocales: const [Locale('pt', 'BR')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     debugShowCheckedModeBanner: false,
     theme: driverTheme,
     routes: DriverRoutes.pages,
