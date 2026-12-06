@@ -45,3 +45,95 @@ class _MarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MarkPainter oldDelegate) => false;
 }
+
+class LoginBrand extends StatelessWidget {
+  const LoginBrand({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'FairGO Driver',
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: const Color(0xff061838),
+                borderRadius: BorderRadius.circular(9),
+                border: scheme.brightness == Brightness.dark
+                    ? Border.all(color: outline)
+                    : null,
+              ),
+              child: CustomPaint(painter: _RibbonPainter()),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  text: 'Fair',
+                  children: [
+                    TextSpan(
+                      text: 'GO Driver',
+                      style: TextStyle(
+                        color: scheme.brightness == Brightness.dark
+                            ? const Color(0xff2987ff)
+                            : electricBlue,
+                      ),
+                    ),
+                  ],
+                ),
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RibbonPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100, size.height / 100);
+    final white = Path()
+      ..moveTo(28, 85)
+      ..lineTo(28, 36)
+      ..quadraticBezierTo(28, 28, 35, 26)
+      ..lineTo(79, 12)
+      ..lineTo(79, 22)
+      ..quadraticBezierTo(79, 30, 71, 33)
+      ..lineTo(47, 41)
+      ..lineTo(47, 72)
+      ..quadraticBezierTo(47, 77, 42, 79)
+      ..close();
+    canvas.drawPath(white, Paint()..color = Colors.white);
+    final fold = Path()
+      ..moveTo(28, 69)
+      ..lineTo(28, 50)
+      ..quadraticBezierTo(28, 46, 34, 44)
+      ..lineTo(58, 36)
+      ..quadraticBezierTo(67, 37, 66, 46)
+      ..quadraticBezierTo(66, 53, 60, 56)
+      ..lineTo(33, 65)
+      ..quadraticBezierTo(28, 66, 28, 69)
+      ..close();
+    canvas.drawPath(
+      fold,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xff7c84ff), Color(0xff006cff)],
+        ).createShader(const Rect.fromLTWH(28, 36, 38, 33)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RibbonPainter oldDelegate) => false;
+}

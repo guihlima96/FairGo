@@ -8,6 +8,7 @@ class SensitiveField extends StatefulWidget {
     required this.enabled,
     this.onSubmitted,
     this.helperText,
+    this.hint,
     this.border,
   });
 
@@ -16,6 +17,7 @@ class SensitiveField extends StatefulWidget {
   final bool enabled;
   final ValueChanged<String>? onSubmitted;
   final String? helperText;
+  final String? hint;
   final InputBorder? border;
 
   @override
@@ -36,7 +38,8 @@ class _SensitiveFieldState extends State<SensitiveField> {
     enableIMEPersonalizedLearning: false,
     onSubmitted: widget.onSubmitted,
     decoration: InputDecoration(
-      labelText: widget.label,
+      labelText: widget.hint == null ? widget.label : null,
+      hintText: widget.hint,
       helperText: widget.helperText,
       border: widget.border,
       suffixIcon: IconButton(
