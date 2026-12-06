@@ -1,5 +1,6 @@
 """Fluxo fictício do painel com Chrome e o backend/banco exclusivos da suíte HTTP."""
 import datetime
+import os
 import unittest
 import uuid
 
@@ -7,10 +8,44 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import Select, WebDriverWait
 from test_validacao import URL, TOKEN, DIGEST, call, upload, sql, pdf_teste
-import os
 
 
 class Painel(unittest.TestCase):
+    def _criar_navegador(self):
+        opcoes = webdriver.ChromeOptions()
+        opcoes.add_argument("--headless=new")
+        opcoes.add_argument("--no-sandbox")
+        opcoes.add_argument("--disable-dev-shm-usage")
+        opcoes.add_argument("--disable-gpu")
+        opcoes.add_argument("--disable-extensions")
+        opcoes.add_argument("--no-first-run")
+        opcoes.add_argument("--disable-background-networking")
+        opcoes.add_argument("--window-size=1440,1080")
+        navegador = webdriver.Chrome(options=opcoes)
+        self.addCleanup(navegador.quit)
+        return navegador
+
+    def _abrir_cadastro(self, navegador, espera, descricao):
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+        espera.until(lambda _: descricao in campo("fila").text)
+        campo("fila").find_element(By.XPATH, ".//button[contains(.,'" + descricao + "')]").click()
+        espera.until(lambda _: descricao in campo("titulo").text
+                     and campo("resultado").is_displayed()
+                     and campo("aviso").text == "Consulta concluída.")
+
+    def _conferir_documento(self, navegador, espera, linha):
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+        checkbox = linha.find_element(By.TAG_NAME, "input")
+        linha.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed()
+                     and (campo("pdf").is_displayed() or checkbox.is_enabled()))
+        if campo("pdf").is_displayed():
+            campo("pdf").click()
+            espera.until(lambda _: checkbox.is_enabled())
+        checkbox.click()
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+
     def test_revisao_no_navegador(self):
         self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
         sql(f"INSERT INTO credenciais_admin VALUES ('{DIGEST}','painel-teste',now()+interval '10 minutes',false)")
@@ -43,11 +78,7 @@ class Painel(unittest.TestCase):
         call("validacao/pendentes", 401, token=None)
         call(rota + "/documentos/" + doc["id"], 401, token=None)
 
-        opcoes = webdriver.ChromeOptions()
-        opcoes.add_argument("--headless=new")
-        opcoes.add_argument("--no-sandbox")
-        navegador = webdriver.Chrome(options=opcoes)
-        self.addCleanup(navegador.quit)
+        navegador = self._criar_navegador()
         espera = WebDriverWait(navegador, 15)
         def campo(id_elemento):
             return navegador.find_element(By.ID, id_elemento)
@@ -65,34 +96,28 @@ class Painel(unittest.TestCase):
         def total(grupo):
             return int(navegador.find_element(By.CSS_SELECTOR, "[data-total='" + grupo + "']").text)
 
-        # Envio externo muda os indicadores com o painel aberto.
+        # Envio externo muda os indicadores com o painel aberto (atualização periódica de 15 s).
         extra = "Motorista incompleto " + uuid.uuid4().hex
         id_extra = call("usuarios", 201, {"nome": extra, "email": uuid.uuid4().hex + "@example.com",
                                          "perfil": "MOTORISTA"}, "POST")["id"]
-        WebDriverWait(navegador, 35).until(lambda _: extra in campo("incompletos").text)
+        WebDriverWait(navegador, 25).until(lambda _: extra in campo("incompletos").text)
         incompletos, prontos = total("incompletos"), total("prontos")
         for tipo_doc in ("CNH", "ANTECEDENTES", "RESIDENCIA", "FOTO_PERFIL"):
             upload("validacao/MOTORISTA/" + id_extra, tipo_doc,
                    {"ear": "true", "validade": "2099-12-31"} if tipo_doc == "CNH" else {})
-        WebDriverWait(navegador, 35).until(lambda _: extra in campo("prontos").text)
+        WebDriverWait(navegador, 25).until(lambda _: extra in campo("prontos").text)
         self.assertEqual(total("incompletos"), incompletos - 1)
         self.assertEqual(total("prontos"), prontos + 1)
         for descricao, resultado in [(nome, "REJEITADO"), (placa, "APROVADO"), (nome, "APROVADO")]:
             conferir_identidade = descricao == nome and resultado == "APROVADO"
             if conferir_identidade:
                 upload("validacao/MOTORISTA/" + motorista, "RESIDENCIA", image=pdf_teste())
-                WebDriverWait(navegador, 35).until(lambda _: nome in campo("prontos").text)
-            espera.until(lambda _: descricao in campo("fila").text)
-            campo("fila").find_element(By.XPATH, ".//button[contains(.,'" + descricao + "')]").click()
-            espera.until(lambda _: descricao in campo("titulo").text)
+                campo("acesso").find_element(By.TAG_NAME, "button").click()
+                espera.until(lambda _: campo("aviso").text == "Fila atualizada." and nome in campo("prontos").text)
+            self._abrir_cadastro(navegador, espera, descricao)
             linhas = campo("documentos").find_elements(By.TAG_NAME, "li")
             for linha in linhas if conferir_identidade else linhas[:1]:
-                linha.find_element(By.TAG_NAME, "button").click()
-                espera.until(lambda _: campo("visor").is_displayed())
-                if campo("pdf").is_displayed():
-                    campo("pdf").click()
-                linha.find_element(By.TAG_NAME, "input").click()
-                campo("fechar").click()
+                self._conferir_documento(navegador, espera, linha)
             if conferir_identidade:
                 campo("identidade").click()
             if resultado == "REJEITADO":
@@ -123,10 +148,7 @@ class Painel(unittest.TestCase):
         self.assertEqual(campo("vigencia").text, "Sem conferência vigente.")
         for tipo in ("CNH", "FOTO_PERFIL"):
             linha = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='" + tipo + "']]")
-            linha.find_element(By.TAG_NAME, "button").click()
-            espera.until(lambda _: campo("visor").is_displayed())
-            linha.find_element(By.TAG_NAME, "input").click()
-            campo("fechar").click()
+            self._conferir_documento(navegador, espera, linha)
         Select(campo("parecer")).select_by_value("CONFERE")
         campo("conferencia").find_element(By.TAG_NAME, "button").click()
         navegador.switch_to.alert.accept()
@@ -151,11 +173,7 @@ class Painel(unittest.TestCase):
         nome_a, motorista_a = criar_motorista_pronto("Motorista A")
         nome_b, _ = criar_motorista_pronto("Motorista B")
 
-        opcoes = webdriver.ChromeOptions()
-        opcoes.add_argument("--headless=new")
-        opcoes.add_argument("--no-sandbox")
-        navegador = webdriver.Chrome(options=opcoes)
-        self.addCleanup(navegador.quit)
+        navegador = self._criar_navegador()
         espera = WebDriverWait(navegador, 15)
         def campo(id_elemento):
             return navegador.find_element(By.ID, id_elemento)
@@ -168,13 +186,9 @@ class Painel(unittest.TestCase):
         espera.until(lambda _: nome_a in campo("prontos").text and nome_b in campo("prontos").text)
 
         # 1. Abre e marca todos os documentos do Motorista A e registra conferência de identidade.
-        campo("fila").find_element(By.XPATH, ".//button[contains(.,'" + nome_a + "')]").click()
-        espera.until(lambda _: nome_a in campo("titulo").text)
+        self._abrir_cadastro(navegador, espera, nome_a)
         for linha in campo("documentos").find_elements(By.TAG_NAME, "li"):
-            linha.find_element(By.TAG_NAME, "button").click()
-            espera.until(lambda _: campo("visor").is_displayed())
-            linha.find_element(By.TAG_NAME, "input").click()
-            campo("fechar").click()
+            self._conferir_documento(navegador, espera, linha)
         Select(campo("parecer")).select_by_value("CONFERE")
         campo("conferencia").find_element(By.TAG_NAME, "button").click()
         navegador.switch_to.alert.accept()
@@ -207,13 +221,11 @@ class Painel(unittest.TestCase):
         self.assertEqual(campo("aviso").text, "Visualize e marque todos os documentos exigidos antes de aprovar.")
 
         # 3. Trocar de cadastro limpa as marcações (inclusive ao retornar ao Motorista A).
-        campo("fila").find_element(By.XPATH, ".//button[contains(.,'" + nome_b + "')]").click()
-        espera.until(lambda _: nome_b in campo("titulo").text)
+        self._abrir_cadastro(navegador, espera, nome_b)
         for tipo in ("CNH", "FOTO_PERFIL", "ANTECEDENTES", "RESIDENCIA"):
             self.assertFalse(checkbox_doc(tipo).is_enabled())
             self.assertFalse(checkbox_doc(tipo).is_selected())
-        campo("fila").find_element(By.XPATH, ".//button[contains(.,'" + nome_a + "')]").click()
-        espera.until(lambda _: nome_a in campo("titulo").text)
+        self._abrir_cadastro(navegador, espera, nome_a)
         for tipo in ("CNH", "FOTO_PERFIL", "ANTECEDENTES", "RESIDENCIA"):
             self.assertFalse(checkbox_doc(tipo).is_enabled())
             self.assertFalse(checkbox_doc(tipo).is_selected())
@@ -221,10 +233,7 @@ class Painel(unittest.TestCase):
         # 4. Trocar token ou encerrar sessão limpa as marcações.
         for tipo in ("CNH", "FOTO_PERFIL"):
             linha = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='" + tipo + "']]")
-            linha.find_element(By.TAG_NAME, "button").click()
-            espera.until(lambda _: campo("visor").is_displayed())
-            linha.find_element(By.TAG_NAME, "input").click()
-            campo("fechar").click()
+            self._conferir_documento(navegador, espera, linha)
         Select(campo("parecer")).select_by_value("CONFERE")
         campo("conferencia").find_element(By.TAG_NAME, "button").click()
         navegador.switch_to.alert.accept()
@@ -232,7 +241,7 @@ class Painel(unittest.TestCase):
         self.assertTrue(checkbox_doc("CNH").is_selected())
 
         campo("token").send_keys("x")
-        self.assertFalse(campo("resultado").is_displayed())
+        espera.until(lambda _: not campo("resultado").is_displayed())
         self.assertEqual(campo("documentos").find_elements(By.TAG_NAME, "li"), [])
 
 
