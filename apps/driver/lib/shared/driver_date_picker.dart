@@ -51,7 +51,7 @@ Future<DateTime?> pickDriverDate(
         );
   return showDatePicker(
     context: context,
-    initialDate: DateUtils.clampDate(target, DateTime(1900), DateTime(2200)),
+    initialDate: target.isAfter(DateTime(2200)) ? DateTime(2200) : target,
     initialEntryMode: month == 0
         ? DatePickerEntryMode.input
         : DatePickerEntryMode.calendar,
