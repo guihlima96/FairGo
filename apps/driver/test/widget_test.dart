@@ -23,13 +23,14 @@ void main() {
     for (final label in ['Entrar', 'Criar conta']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, label), findsOneWidget);
+
       if (label == 'Entrar') {
         expect(find.byType(TextField), findsNWidgets(2));
+        await tester.binding.handlePopRoute();
       } else {
         expect(find.text('Celular com DDD'), findsOneWidget);
+        await tester.tap(find.byTooltip('Voltar'));
       }
-      await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();
       expect(find.text('FairGo Driver'), findsOneWidget);
     }

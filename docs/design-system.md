@@ -50,3 +50,9 @@ A cartografia padrão OpenStreetMap ocupa o corpo da central. Offline indica a d
 ### MAP-001.2 — Central nativa
 
 A central usa MapLibre Native com o estilo Liberty. Atribuição, gestos, posição sob demanda e recentralização acompanham o mapa. Falhas de carregamento apresentam a opção de tentar novamente mantendo o acesso ao perfil.
+
+## UI-004.0 · Entrar
+
+O login acompanha a aparência clara ou escura do Android. Para homologar no S10e, abra Entrar, alterne o modo em Configurações → Visor e compare o cabeçalho horizontal, os campos com rótulos externos, a ação azul e o link de recuperação. O rótulo corresponde ao contrato vigente de número de cadastro ou e-mail. O retorno usa a navegação do sistema.
+
+Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_a398b227bfe08191b38c62afadcbfcf9&account_id=personal) e [noturno](https://chatgpt.com/library?file_id=libfile_8b80b19394088191a6694a7c5561db72&account_id=personal).

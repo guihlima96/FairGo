@@ -1,6 +1,9 @@
 import 'map_test_support.dart';
 
 import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 
 import 'package:fairgo_driver/core/api_config.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
@@ -48,6 +51,57 @@ class FakeApi extends DriverApi {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('Entrar em modo ${brightness.name}', (t) async {
+      t.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+      await t.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      const capture = bool.fromEnvironment('CAPTURA_LOGIN');
+      if (capture) {
+        await t.runAsync(() async {
+          final fonts = FontLoader('Roboto');
+          for (final weight in ['regular', 'bold']) {
+            final bytes = await File(
+              "${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/roboto-$weight.ttf",
+            ).readAsBytes();
+            fonts.addFont(Future.value(ByteData.sublistView(bytes)));
+          }
+          await fonts.load();
+        });
+      }
+      final api = FakeApi();
+      final boundary = GlobalKey();
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            home: LoginPage(api: api, store: MemoryStore()),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        Theme.of(t.element(find.byType(TextField).first)).brightness,
+        brightness,
+      );
+      if (capture) {
+        await expectLater(
+          find.byKey(boundary),
+          matchesGoldenFile('capturas/entrar-${brightness.name}.png'),
+        );
+      }
+      await t.enterText(find.byType(TextField).first, 'teste@example.invalid');
+      await t.enterText(find.byType(TextField).last, 'incorreta');
+      await t.tap(find.widgetWithText(FilledButton, 'Entrar'));
+      api.pending.completeError(const DriverFailure('Credenciais inválidas.'));
+      await t.pumpAndSettle();
+      expect(find.text('Credenciais inválidas.'), findsOneWidget);
+      await t.tap(find.text('Esqueci minha senha'));
+      await t.pumpAndSettle();
+      expect(find.byType(LoginPage), findsNothing);
+    });
+  }
   testWidgets('sessão aprovada abre central e volta do perfil', (t) async {
     simulateAndroidMap(t);
     final api = FakeApi()..approved = true;

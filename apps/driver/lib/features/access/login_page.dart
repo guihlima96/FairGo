@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
 import '../../core/session_store.dart';
+import '../../core/theme.dart';
 import '../../shared/driver_mark.dart';
 import '../../shared/sensitive_field.dart';
 import 'email_access.dart';
@@ -185,6 +186,20 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         logout: logout,
       );
     }
+    if (name == null) {
+      final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+      return Theme(
+        data: dark ? loginDarkTheme : loginLightTheme,
+        child: Builder(builder: (context) => page(context)),
+      );
+    }
+    return page(context);
+  }
+
+  Widget page(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final label = Theme.of(context).textTheme.titleMedium
+        ?.copyWith(fontWeight: FontWeight.bold);
     return PopScope(
       canPop: !busy && !viewingProfile,
       onPopInvokedWithResult: (popped, _) {
@@ -193,44 +208,58 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(name == null ? 'Entrar' : 'Minha conta'),
-          leading: IconButton(
-            tooltip: 'Voltar',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: busy
-                ? null
-                : () {
-                    if (viewingProfile) {
-                      setState(() => viewingProfile = false);
-                    } else {
-                      Navigator.pop(context);
-                    }
-                  },
-          ),
-        ),
+        appBar: name == null
+            ? null
+            : AppBar(
+                title: Text(name == null ? 'Entrar' : 'Minha conta'),
+                leading: IconButton(
+                  tooltip: 'Voltar',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: busy
+                      ? null
+                      : () {
+                          if (viewingProfile) {
+                            setState(() => viewingProfile = false);
+                          } else {
+                            Navigator.pop(context);
+                          }
+                        },
+                ),
+              ),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              name == null ? (dark ? 28 : 36) : 24,
+              20,
+              24,
+            ),
             children: [
-              const Center(child: DriverMark()),
-              const SizedBox(height: 16),
-              Text(
-                'FairGo Driver',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 24),
               if (name == null) ...[
+                const LoginBrand(),
+                SizedBox(height: dark ? 16 : 28),
+                Text(
+                  'Entrar',
+                  style: Theme.of(context).textTheme.headlineLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 20),
+                Text('Número de cadastro ou e-mail', style: label),
+                const SizedBox(height: 8),
                 TextField(
                   controller: id,
                   enabled: !busy,
                   autocorrect: false,
                   enableSuggestions: false,
                   decoration: const InputDecoration(
-                    labelText: 'Número de cadastro ou e-mail',
+                    hintText: 'Digite seu número de cadastro ou e-mail',
                   ),
                 ),
+                const SizedBox(height: 20),
+                Text('Senha', style: label),
+                const SizedBox(height: 8),
                 SensitiveField(
+                  hint: 'Digite sua senha',
                   label: 'Senha',
                   controller: password,
                   enabled: !busy,
@@ -270,6 +299,14 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                   child: const Text('Esqueci minha senha'),
                 ),
               ] else ...[
+                const Center(child: DriverMark()),
+                const SizedBox(height: 16),
+                Text(
+                  'FairGo Driver',
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 24),
+
                 Text(name!, style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 24),
                 if (verified)

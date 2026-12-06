@@ -82,3 +82,52 @@ final driverTheme = ThemeData(
     ),
   ),
 );
+
+final loginLightTheme = _loginTheme(Brightness.light);
+final loginDarkTheme = _loginTheme(Brightness.dark);
+
+ThemeData _loginTheme(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  final surface = dark ? const Color(0xff091727) : const Color(0xfff3f7fb);
+  final ink = dark ? Colors.white : const Color(0xff081d40);
+  final blue = dark ? const Color(0xff006cff) : const Color(0xff0051e9);
+  final scheme = ColorScheme.fromSeed(seedColor: blue, brightness: brightness)
+      .copyWith(
+        surface: surface,
+        onSurface: ink,
+        primary: dark ? const Color(0xff78afff) : blue,
+      );
+  final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    fontFamily: 'Roboto',
+    colorScheme: scheme,
+    scaffoldBackgroundColor: surface,
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: dark ? surface : Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      enabledBorder: border.copyWith(
+        borderSide: BorderSide(
+          color: dark ? const Color(0xff91a7c4) : const Color(0xff8999b5),
+        ),
+      ),
+      border: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: scheme.primary, width: 2),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        backgroundColor: blue,
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
+    ),
+  );
+}
