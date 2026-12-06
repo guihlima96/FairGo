@@ -34,6 +34,31 @@ public class MainActivity extends FlutterActivity {
     }
 
     private MethodChannel.Result picker;
+    private MethodChannel documentChannel;
+    private DocumentReader documents;
+
+    private static DocumentReader createReader() {
+        var main = new android.os.Handler(android.os.Looper.getMainLooper());
+        return new DocumentReader(new DocumentReader.Events() {
+            public void post(Runnable task) { main.post(task); }
+            public Runnable deadline(Runnable task, int millis) {
+                main.postDelayed(task, millis);
+                return () -> main.removeCallbacks(task);
+            }
+        });
+    }
+
+    private void detachDocuments() {
+        if (documents != null) documents.dispose();
+        if (documentChannel != null) documentChannel.setMethodCallHandler(null);
+        picker = null;
+    }
+
+    @Override public void cleanUpFlutterEngine(FlutterEngine engine) {
+        detachDocuments();
+        super.cleanUpFlutterEngine(engine);
+    }
+
     private File captureFile;
     private static final int CAMERA = 5050;
 
@@ -42,6 +67,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override protected void onDestroy() {
+        detachDocuments();
         if (captureFile != null) captureFile.delete();
         super.onDestroy();
     }
@@ -75,24 +101,24 @@ public class MainActivity extends FlutterActivity {
         if(status!=RESULT_OK || data==null || data.getData()==null){reply.success(null);return;}
         var uri=data.getData();
         if(!"content".equals(uri.getScheme())){reply.error("document","Documento indisponível",null);return;}
-        new Thread(()->{
-            try(var in=getContentResolver().openInputStream(uri);
-                var out=new java.io.ByteArrayOutputStream()){
-                byte[] buffer=new byte[8192];
-                int n;
-                while((n=in.read(buffer))!=-1){
-                    if(out.size()+n>4194304){runOnUiThread(()->reply.error("size","Máximo 4 MiB",null));return;}
-                    out.write(buffer,0,n);
-                }
-                String name="Documento PDF";
-                try(var cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
-                    if(cursor!=null && cursor.moveToFirst() && cursor.getString(0)!=null) name=cursor.getString(0);
-                }
-                var result=new java.util.HashMap<String,Object>();
-                result.put("nome",name);result.put("bytes",out.toByteArray());
-                runOnUiThread(()->reply.success(result));
-            }catch(Exception e){runOnUiThread(()->reply.error("document","Documento indisponível",null));}
-        }).start();
+        documents.start(new SafDocument(getApplicationContext().getContentResolver(), uri), (code, name, bytes) -> {
+            if (code != null) {
+                String message = switch (code) {
+                    case "size" -> "Máximo 4 MiB";
+                    case "timeout" -> "Tempo de leitura excedido";
+                    case "busy" -> "Leitura em andamento";
+                    default -> "Documento indisponível";
+                };
+                reply.error("timeout".equals(code) ? "document" : code, message, null);
+            } else if (bytes == null) {
+                reply.success(null);
+            } else {
+                var result = new java.util.HashMap<String,Object>();
+                result.put("nome", name);
+                result.put("bytes", bytes);
+                reply.success(result);
+            }
+        });
     }
 
     private SecretKey key() throws Exception {
@@ -121,10 +147,11 @@ public class MainActivity extends FlutterActivity {
                     default: result.notImplemented();
                 }
             });
-        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"br.fairgo.driver/pdf")
-            .setMethodCallHandler((call,result)->{
+        documents = createReader();
+        documentChannel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"br.fairgo.driver/pdf");
+        documentChannel.setMethodCallHandler((call,result)->{
                 if(!java.util.Arrays.asList("select","personal","camera").contains(call.method)){result.notImplemented();return;}
-                if(picker!=null){result.error("busy","Seleção em andamento",null);return;}
+                if(picker!=null || documents.isReading()){result.error("busy","Seleção em andamento",null);return;}
                 picker=result;
                 try {
                     if ("camera".equals(call.method)) {
