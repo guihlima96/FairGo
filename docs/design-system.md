@@ -76,3 +76,9 @@ Em 07/12/2026, o responsável aprovou os 11/11 testes físicos da PR #64 (UI-004
 Documentos pessoais e CRLV manual ou assistido oferecem uma prévia local dos bytes selecionados. Use a pinça para ampliar e as setas para mudar de página. O envio continua exigindo confirmação. A prévia permite conferir a legibilidade; autenticidade e decisão administrativa seguem seus fluxos próprios.
 
 Android API 29: PdfRenderer e BitmapFactory em serviço isolado sem permissões. Uma renderização por vez, prazo de 12 segundos, entrada de até 4 MiB e raster de até 1200 pixels no lado maior. Os arquivos temporários perdem o nome antes da escrita. A troca do arquivo e o fechamento descartam a imagem anterior. A análise assistida do CRLV continua no backend FAIRGO; a prévia é local.
+
+## UI-004.3 · Meus veículos
+
+Em 07/12/2026, no Samsung Galaxy S10e (Android API 29), o responsável aprovou os 24/24 testes físicos da PR #65 sem ressalvas e validou o HOM-006.1 após a correção da PR #66. Durante a autorização administrativa de reenvio de documentos, revalidou também a preservação das caixas de conferência documental da PR #56. Estes resultados registram homologação física dos cenários avaliados; a auditoria independente de segurança é uma atividade separada.
+
+Lista, cadastro de placa e detalhe acompanham o tema do sistema e reutilizam o cabeçalho e os cartões compartilhados. O ícone genérico representa o veículo. A homologação física de UI-004.3 aguarda execução.

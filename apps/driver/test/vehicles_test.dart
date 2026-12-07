@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
@@ -98,6 +99,75 @@ class VehiclesApi extends DriverApi {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('Lista, adição e detalhe em ${brightness.name}', (t) async {
+      t.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+      await t.binding.setSurfaceSize(const Size(400, 880));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      const capture = bool.fromEnvironment('CAPTURA_VEICULOS');
+      if (capture) {
+        await t.runAsync(() async {
+          final fonts = FontLoader('Roboto');
+          for (final weight in ['', '-Bold']) {
+            final bytes = await File(
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans$weight.ttf',
+            ).readAsBytes();
+            fonts.addFont(Future.value(ByteData.sublistView(bytes)));
+          }
+          await fonts.load();
+        });
+      }
+      final api = VehiclesApi(assisted: false)
+        ..saved = Vehicle(
+          id,
+          'ABC1D23',
+          'PENDENTE',
+          VehicleData(2020, 4, true, '3549904'),
+          null,
+        );
+      final boundary = GlobalKey();
+      await t.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: boundary,
+            child: VehiclesPage(
+              api: api,
+              token: 'fixture',
+              back: () {},
+              expired: () async {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> checkScreen(String screen) async {
+        expect(
+          Theme.of(t.element(find.text('Meus veículos'))).brightness,
+          brightness,
+        );
+        if (capture) {
+          await expectLater(
+            find.byKey(boundary),
+            matchesGoldenFile(
+              'capturas/veiculos-$screen-${brightness.name}.png',
+            ),
+          );
+        }
+      }
+
+      await checkScreen('lista');
+      await t.tap(find.text('Adicionar veículo'));
+      await t.pumpAndSettle();
+      await checkScreen('adicionar');
+      await t.tap(find.byTooltip('Voltar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      expect(find.text('Dados técnicos'), findsOneWidget);
+      await checkScreen('detalhe');
+    });
+  }
   testWidgets('CRLV manual independente: cancelar, substituir e reconciliar', (
     t,
   ) async {
