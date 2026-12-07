@@ -92,7 +92,6 @@ void main() {
           brightness,
         );
         expect(find.textContaining('Envie uma cópia legível.'), findsOneWidget);
-        expect(find.text('Facultativo · Ausente'), findsOneWidget);
         if (const bool.fromEnvironment('CAPTURA_DOCS')) {
           await expectLater(
             find.byKey(const Key('docs')),
@@ -101,6 +100,18 @@ void main() {
             ),
           );
         }
+        Future<void> reveal(String label) async {
+          final scroll = t
+              .state<ScrollableState>(find.byType(Scrollable))
+              .position;
+          scroll.jumpTo(0);
+          await t.pumpAndSettle();
+          await t.scrollUntilVisible(find.text(label), 160);
+        }
+
+        await reveal('Facultativo · Ausente');
+        expect(find.text('Facultativo · Ausente'), findsOneWidget);
+        await reveal('Foto de perfil');
         await t.tap(find.text('Foto de perfil'));
         await t.pumpAndSettle();
         await t.tap(find.text('Abrir câmera'));
@@ -110,8 +121,10 @@ void main() {
           t.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
+        await reveal('Cancelar');
         await t.tap(find.text('Cancelar'));
         await t.pumpAndSettle();
+        await reveal('Antecedentes criminais');
         await t.tap(find.text('Antecedentes criminais'));
         await t.pumpAndSettle();
         await t.tap(find.text('Selecionar arquivo'));
@@ -124,6 +137,7 @@ void main() {
             ),
           );
         }
+        await reveal('Confirmar envio');
         await t.tap(find.text('Confirmar envio'));
         await t.pumpAndSettle();
         expect(api.uploads, 1);
