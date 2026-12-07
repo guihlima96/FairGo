@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import io.flutter.plugin.common.BinaryMessenger;
+import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.io.File;
 import java.io.IOException;
@@ -18,82 +19,206 @@ import java.util.HashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class PreviewChannel {
+    static final int TIMEOUT_MS = 12_000;
     private static final Semaphore SLOT = new Semaphore(1);
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Context context;
+    private final Context appContext;
+    private final Intent serviceIntent;
+    private final int timeoutMs;
     private final MethodChannel channel;
     private Job active;
+    private boolean disposed;
 
-    PreviewChannel(Context context, BinaryMessenger messenger) {
-        this.context = context.getApplicationContext();
-        channel = new MethodChannel(messenger, "br.fairgo.driver/preview");
-        channel.setMethodCallHandler((call, reply) -> {
-            Integer id = call.argument("id");
-            if (call.method.equals("cancel")) {
-                if (active != null && id != null && active.id == id) active.finish(null);
-                reply.success(null);
-                return;
+    PreviewChannel(Context origin, BinaryMessenger messenger) {
+        this(origin, messenger, null, TIMEOUT_MS);
+    }
+
+    PreviewChannel(Context origin, BinaryMessenger messenger, Intent customIntent, int timeoutMs) {
+        Context resolved = origin.getApplicationContext();
+        this.appContext = resolved != null ? resolved : origin;
+        this.serviceIntent = customIntent != null ? customIntent : new Intent(this.appContext, PreviewService.class);
+        this.timeoutMs = timeoutMs;
+        this.channel = new MethodChannel(messenger, "br.fairgo.driver/preview");
+        this.channel.setMethodCallHandler(this::handle);
+    }
+
+    static int availablePermits() {
+        return SLOT.availablePermits();
+    }
+
+    private void handle(MethodCall call, MethodChannel.Result reply) {
+        if (disposed) {
+            reply.error("preview", "Prévia indisponível", null);
+            return;
+        }
+        Integer id = call.argument("id");
+        if ("cancel".equals(call.method)) {
+            if (active != null && id != null && active.id == id) {
+                active.finish(null);
             }
-            if (!call.method.equals("render")) { reply.notImplemented(); return; }
-            byte[] data = call.argument("bytes");
-            Integer page = call.argument("page");
-            if (id == null || page == null || page < 0 || data == null || data.length < 3 ||
-                    data.length > DocumentReader.MAX_BYTES || active != null || !SLOT.tryAcquire()) {
-                reply.error("preview", "Prévia indisponível", null);
-                return;
-            }
-            Job job = new Job(id, page, data, reply);
-            active = job;
-            main.postDelayed(job.timeout, 12000);
-            try {
-                job.bound = context.bindService(new Intent(context, PreviewService.class), job, Context.BIND_AUTO_CREATE);
-                if (!job.bound) job.finish(null);
-            } catch (RuntimeException failure) { job.finish(null); }
-        });
+            reply.success(null);
+            return;
+        }
+        if (!"render".equals(call.method)) {
+            reply.notImplemented();
+            return;
+        }
+        byte[] data = call.argument("bytes");
+        Integer page = call.argument("page");
+        if (id == null || page == null || page < 0 || data == null || data.length < 3 ||
+                data.length > DocumentReader.MAX_BYTES || active != null || !SLOT.tryAcquire()) {
+            reply.error("preview", "Prévia indisponível", null);
+            return;
+        }
+        Job job = new Job(id, page, data, reply);
+        active = job;
+        job.start();
     }
 
     void dispose() {
+        if (!Looper.getMainLooper().isCurrentThread()) {
+            main.post(this::dispose);
+            return;
+        }
+        if (disposed) return;
+        disposed = true;
         channel.setMethodCallHandler(null);
-        if (active != null) active.finish(null);
+        if (active != null) {
+            active.finish(null);
+        }
     }
 
     private final class Job implements ServiceConnection {
         final int id, page;
         final byte[] data;
-        MethodChannel.Result reply;
-        boolean bound, started;
-        final Runnable timeout = () -> finish(null);
+        private final AtomicBoolean slotReleased = new AtomicBoolean(false);
+        private MethodChannel.Result reply;
+        private boolean bound, workerScheduled;
+        private volatile boolean closed;
+        private final Runnable timeout = () -> finish(null);
 
         Job(int id, int page, byte[] data, MethodChannel.Result reply) {
-            this.id = id; this.page = page; this.data = data; this.reply = reply;
+            this.id = id;
+            this.page = page;
+            this.data = data;
+            this.reply = reply;
         }
-        public void onServiceDisconnected(ComponentName name) { finish(null); }
-        public void onBindingDied(ComponentName name) { finish(null); }
-        public void onNullBinding(ComponentName name) { finish(null); }
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            if (active != this || started) return;
-            started = true;
-            IO.execute(() -> {
-                HashMap<String,Object> result = null;
-                try { result = render(context, binder, data, page); } catch (Exception ignored) {
-                    // Provider and parser diagnostics can contain document data.
-                } finally { SLOT.release(); }
-                var completed = result;
-                main.post(() -> finish(completed));
-            });
+
+        void start() {
+            main.postDelayed(timeout, timeoutMs);
+            boolean accepted;
+            try {
+                accepted = appContext.bindService(serviceIntent, this, Context.BIND_AUTO_CREATE);
+            } catch (RuntimeException failure) {
+                finish(null);
+                return;
+            }
+            if (accepted) {
+                bound = true;
+                if (closed) {
+                    unbindSafely();
+                }
+            } else {
+                try {
+                    appContext.unbindService(this);
+                } catch (RuntimeException ignored) {
+                    // ContextImpl may or may not have registered a dispatcher before returning false.
+                }
+                finish(null);
+            }
         }
-        void finish(HashMap<String,Object> result) {
-            if (active != this) return;
-            active = null;
+
+        private void releaseSlot() {
+            if (slotReleased.compareAndSet(false, true)) {
+                SLOT.release();
+            }
+        }
+
+        private void unbindSafely() {
+            if (!bound) return;
+            bound = false;
+            try {
+                appContext.unbindService(this);
+            } catch (RuntimeException ignored) {
+                // Protects the main process if the OS already cleared a dead isolated service binding.
+            }
+        }
+
+        private void failOnMain() {
+            if (Looper.getMainLooper().isCurrentThread()) {
+                finish(null);
+            } else {
+                main.post(() -> finish(null));
+            }
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) { failOnMain(); }
+        @Override public void onBindingDied(ComponentName name) { failOnMain(); }
+        @Override public void onNullBinding(ComponentName name) { failOnMain(); }
+
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            if (!Looper.getMainLooper().isCurrentThread()) {
+                main.post(() -> onServiceConnected(name, binder));
+                return;
+            }
+            if (closed || active != this || workerScheduled) return;
+            if (binder == null) {
+                finish(null);
+                return;
+            }
+            try {
+                IO.execute(() -> {
+                    HashMap<String, Object> result = null;
+                    try {
+                        if (!closed) {
+                            result = render(appContext, binder, data, page);
+                        }
+                    } catch (Exception ignored) {
+                        // Provider and parser diagnostics can contain document data.
+                    } finally {
+                        releaseSlot();
+                    }
+                    HashMap<String, Object> completed = result;
+                    main.post(() -> finish(completed));
+                });
+                workerScheduled = true;
+            } catch (RuntimeException failure) {
+                finish(null);
+            }
+        }
+
+        void finish(HashMap<String, Object> result) {
+            if (!Looper.getMainLooper().isCurrentThread()) {
+                main.post(() -> finish(result));
+                return;
+            }
+            if (closed) return;
+            closed = true;
+            if (active == this) {
+                active = null;
+            }
             main.removeCallbacks(timeout);
-            if (bound) context.unbindService(this);
-            if (!started) SLOT.release();
-            if (result == null) reply.error("preview","Prévia indisponível",null);
-            else reply.success(result);
+            unbindSafely();
+            if (!workerScheduled) {
+                releaseSlot();
+            }
+            MethodChannel.Result target = reply;
             reply = null;
+            if (target != null) {
+                try {
+                    if (result == null) {
+                        target.error("preview", "Prévia indisponível", null);
+                    } else {
+                        target.success(result);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Engine messenger may already be detached during teardown.
+                }
+            }
         }
     }
 
@@ -105,7 +230,7 @@ final class PreviewChannel {
         return file;
     }
 
-    static HashMap<String,Object> render(Context context, IBinder binder, byte[] data, int page) throws Exception {
+    static HashMap<String, Object> render(Context context, IBinder binder, byte[] data, int page) throws Exception {
         try (var input = anonymousFile(context); var output = anonymousFile(context);
              var src = ParcelFileDescriptor.dup(input.getFD()); var dst = ParcelFileDescriptor.dup(output.getFD())) {
             input.write(data);
@@ -115,9 +240,9 @@ final class PreviewChannel {
                 request.writeInterfaceToken(PreviewService.INTERFACE);
                 request.writeInt(page);
                 request.writeInt(data[0] == '%' ? 1 : 0);
-                src.writeToParcel(request,0);
-                dst.writeToParcel(request,0);
-                if (!binder.transact(PreviewService.RENDER,request,response,0)) throw new IOException();
+                src.writeToParcel(request, 0);
+                dst.writeToParcel(request, 0);
+                if (!binder.transact(PreviewService.RENDER, request, response, 0)) throw new IOException();
                 response.readException();
                 int pages = response.readInt();
                 long length = output.length();
@@ -125,10 +250,14 @@ final class PreviewChannel {
                 output.seek(0);
                 byte[] image = new byte[(int) length];
                 output.readFully(image);
-                var result = new HashMap<String,Object>();
-                result.put("pages",pages); result.put("image",image);
+                var result = new HashMap<String, Object>();
+                result.put("pages", pages);
+                result.put("image", image);
                 return result;
-            } finally { request.recycle(); response.recycle(); }
+            } finally {
+                request.recycle();
+                response.recycle();
+            }
         }
     }
 }
