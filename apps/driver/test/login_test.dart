@@ -107,11 +107,12 @@ void main() {
         Theme.of(t.element(find.text('Minha conta'))).brightness,
         brightness,
       );
-      if (capture)
+      if (capture) {
         await expectLater(
           find.byKey(boundary),
           matchesGoldenFile('capturas/conta-${brightness.name}.png'),
         );
+      }
       await t.tap(find.text('Sair'));
       await t.pumpAndSettle();
       expect(store.value, isNull);

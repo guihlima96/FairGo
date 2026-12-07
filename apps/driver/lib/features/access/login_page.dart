@@ -197,8 +197,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           : PopScope(
               canPop: !busy && !viewingProfile,
               onPopInvokedWithResult: (popped, _) {
-                if (!popped && viewingProfile && !busy)
+                if (!popped && viewingProfile && !busy) {
                   setState(() => viewingProfile = false);
+                }
               },
               child: AccountPage(
                 name: name!,
@@ -225,11 +226,12 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                     final saved = grant;
                     if (saved == null) return;
                     final current = await widget.api.perfil(saved.token);
-                    if (mounted && grant == saved)
+                    if (mounted && grant == saved) {
                       setState(() {
                         verified = current.emailVerificado;
                         phoneVerified = current.celularVerificado;
                       });
+                    }
                   },
                 ),
               ),
