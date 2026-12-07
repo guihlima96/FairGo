@@ -47,8 +47,9 @@ class _DocumentPreviewState extends State<DocumentPreview> {
       if (!mounted || request != id) return;
       final count = result?['pages'];
       final raster = result?['image'];
-      if (count is! int || count <= index || raster is! Uint8List)
+      if (count is! int || count <= index || raster is! Uint8List) {
         throw const FormatException();
+      }
       final codec = await ui.instantiateImageCodec(raster);
       try {
         final frame = await codec.getNextFrame();
@@ -66,23 +67,25 @@ class _DocumentPreviewState extends State<DocumentPreview> {
         codec.dispose();
       }
     } catch (_) {
-      if (mounted && request == id)
+      if (mounted && request == id) {
         setState(() {
           failed = true;
           request = null;
         });
+      }
     }
   }
 
   void release() {
     final id = request;
     request = null;
-    if (id != null)
+    if (id != null) {
       unawaited(
         channel
             .invokeMethod<void>('cancel', {'id': id})
             .catchError((Object _) {}),
       );
+    }
     image?.dispose();
     image = null;
   }

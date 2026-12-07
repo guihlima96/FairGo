@@ -19,8 +19,9 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         if (call.method == 'cancel') return null;
-        if (call.arguments['bytes'][0] == 255)
+        if (call.arguments['bytes'][0] == 255) {
           throw PlatformException(code: 'preview');
+        }
         if (call.arguments['page'] == 1) return delayed.future;
         return {
           'pages': 2,
