@@ -189,9 +189,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         logout: logout,
       );
     }
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return Theme(
-      data: dark ? loginDarkTheme : loginLightTheme,
+      data: driverAppearance(context),
       child: name == null
           ? Builder(builder: page)
           : PopScope(

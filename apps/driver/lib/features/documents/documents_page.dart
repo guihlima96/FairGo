@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
+import '../../core/theme.dart';
+import '../../shared/driver_mark.dart';
 import '../../core/driver_date.dart';
 import '../../shared/driver_date_picker.dart';
 import '../../core/document_picker.dart';
@@ -131,7 +133,12 @@ class _DocumentsPageState extends State<DocumentsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: driverAppearance(context),
+    child: Builder(builder: page),
+  );
+
+  Widget page(BuildContext context) {
     final analysis = status?['analise'];
     final photo = editing == 'FOTO_PERFIL';
     return PopScope(
@@ -140,18 +147,14 @@ class _DocumentsPageState extends State<DocumentsPage> {
         if (!popped) back();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Meus documentos'),
-          leading: IconButton(
-            tooltip: 'Voltar',
-            onPressed: busy ? null : back,
-            icon: const Icon(Icons.arrow_back),
-          ),
-        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              DriverPageHeader(
+                title: 'Meus documentos',
+                back: busy ? null : back,
+              ),
               if (busy) const LinearProgressIndicator(),
               if (message != null)
                 Semantics(liveRegion: true, child: Text(message!)),
@@ -162,7 +165,26 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     child: const Text('Consultar novamente'),
                   ),
                 if (status != null) ...[
-                  Text('Situação cadastral: ${analysis['situacao']}'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.description_outlined),
+                        ),
+                        title: Text(switch (analysis['situacao']) {
+                          'PENDENTE' => 'Cadastro pendente',
+                          'REJEITADO' => 'Cadastro rejeitado',
+                          'APROVADO' => 'Cadastro aprovado',
+                          _ => 'Situação indisponível',
+                        }, style: Theme.of(context).textTheme.titleLarge),
+                        subtitle: const Text(
+                          'Acompanhe a situação dos seus documentos.',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   if (analysis['orientacaoPublica'] != null)
                     Text(
                       [
@@ -173,28 +195,58 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ),
                   for (final item in status!['documentos'])
                     if (labels.containsKey(item['tipo']))
-                      Card(
-                        color: const Color(0xff272c31),
-                        child: ListTile(
-                          leading: Icon(
-                            item['revisaoAtual'] == null
-                                ? Icons.description_outlined
-                                : Icons.task_alt,
-                            color: item['revisaoAtual'] == null
-                                ? Theme.of(context).colorScheme.outline
-                                : Theme.of(context).colorScheme.primary,
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            leading: Icon(switch (item['tipo']) {
+                              'CNH' => Icons.badge_outlined,
+                              'FOTO_PERFIL' => Icons.person_outline,
+                              'RESIDENCIA' => Icons.home_outlined,
+                              'ANTECEDENTES' => Icons.shield_outlined,
+                              _ => Icons.science_outlined,
+                            }),
+                            title: Text(labels[item['tipo']]!),
+                            subtitle: Text(
+                              '${item['obrigatorio'] == true ? 'Obrigatório' : 'Facultativo'} · ${item['revisaoAtual'] == null ? 'Ausente' : 'Enviado'}',
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: item['revisaoAtual'] == null
+                                        ? Colors.amber.shade900
+                                        : Colors.green.shade800,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      item['revisaoAtual'] == null
+                                          ? 'Ausente'
+                                          : 'Enviado',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right),
+                              ],
+                            ),
+                            onTap: busy
+                                ? null
+                                : () => setState(() {
+                                    editing = item['tipo'];
+                                    message = null;
+                                  }),
                           ),
-                          title: Text(labels[item['tipo']]!),
-                          subtitle: Text(
-                            '${item['obrigatorio'] == true ? 'Obrigatório' : 'Facultativo'} · ${item['revisaoAtual'] == null ? 'Ausente' : 'Enviado'}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: busy
-                              ? null
-                              : () => setState(() {
-                                  editing = item['tipo'];
-                                  message = null;
-                                }),
                         ),
                       ),
                 ],
