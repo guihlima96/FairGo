@@ -68,3 +68,11 @@ Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_88242f64
 Em 07/12/2026, o responsável homologou Minha conta (UI-004.1, PR #63) no Samsung Galaxy S10e. Os 9/9 testes passaram sem ressalvas nos cenários avaliados.
 
 Meus documentos acompanha a aparência do sistema e compartilha cabeçalho, marca e estilo dos cartões com Minha conta. O resumo apresenta a situação cadastral e a orientação pública retornadas pela API. A lista identifica cada tipo, obrigatoriedade e presença de revisão atual. Enviado indica o recebimento do arquivo.
+
+## DOC-002.3 · Pré-visualização antes do envio
+
+Em 07/12/2026, o responsável aprovou os 11/11 testes físicos da PR #64 (UI-004.2) no Samsung Galaxy S10e, sem ressalvas nos cenários avaliados.
+
+Documentos pessoais e CRLV manual ou assistido oferecem uma prévia local dos bytes selecionados. Use a pinça para ampliar e as setas para mudar de página. O envio continua exigindo confirmação. A prévia permite conferir a legibilidade; autenticidade e decisão administrativa seguem seus fluxos próprios.
+
+Android API 29: PdfRenderer e BitmapFactory em serviço isolado sem permissões. Uma renderização por vez, prazo de 12 segundos, entrada de até 4 MiB e raster de até 1200 pixels no lado maior. Os arquivos temporários perdem o nome antes da escrita. A troca do arquivo e o fechamento descartam a imagem anterior. A análise assistida do CRLV continua no backend FAIRGO; a prévia é local.

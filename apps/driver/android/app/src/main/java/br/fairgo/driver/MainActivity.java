@@ -23,6 +23,7 @@ public class MainActivity extends FlutterActivity {
     private MethodChannel.Result picker;
     private MethodChannel documentChannel;
     private DocumentReader documents;
+    private PreviewChannel previews;
 
     private static DocumentReader createReader() {
         var main = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -36,6 +37,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     private void detachDocuments() {
+        if (previews != null) { previews.dispose(); previews = null; }
         if (documents != null) documents.dispose();
         if (documentChannel != null) documentChannel.setMethodCallHandler(null);
         picker = null;
@@ -110,6 +112,7 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        previews = new PreviewChannel(this, engine.getDartExecutor().getBinaryMessenger());
         engine.getPlatformViewsController().getRegistry().registerViewFactory("br.fairgo.driver/map",
             new DriverMap(engine.getDartExecutor().getBinaryMessenger(), getLifecycle()));
         photoFile().delete();
