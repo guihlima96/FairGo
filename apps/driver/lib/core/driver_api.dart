@@ -377,9 +377,10 @@ class DriverApi {
       body: {'identificador': id, 'senha': password},
     ),
   );
-  Future<({String nome, bool verificado, bool aprovado})> perfil(
-    String token,
-  ) async {
+  Future<
+    ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
+  >
+  perfil(String token) async {
     final data = await _request(
       'GET',
       'me',
@@ -387,13 +388,16 @@ class DriverApi {
       expected: 200,
       readJson: true,
     );
-    if (data['nome'] is! String || data['emailVerificado'] is! bool) {
+    if (data['nome'] is! String ||
+        data['emailVerificado'] is! bool ||
+        data['celularVerificado'] is! bool) {
       throw const DriverFailure('Perfil indisponível.');
     }
     return (
       nome: data['nome'] as String,
       aprovado: data['situacao'] == 'APROVADO',
-      verificado: data['emailVerificado'] as bool,
+      celularVerificado: data['celularVerificado'] as bool,
+      emailVerificado: data['emailVerificado'] as bool,
     );
   }
 

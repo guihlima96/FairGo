@@ -33,6 +33,7 @@ class FakeApi extends DriverApi {
   final pending = Completer<Grant>();
   int calls = 0;
   bool approved = false;
+  bool email = true, phone = false;
   String? revoked;
   @override
   Future<Grant> login(String id, String password) {
@@ -41,9 +42,15 @@ class FakeApi extends DriverApi {
   }
 
   @override
-  Future<({String nome, bool verificado, bool aprovado})> perfil(
-    String token,
-  ) async => (nome: 'Motorista de teste', verificado: true, aprovado: approved);
+  Future<
+    ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
+  >
+  perfil(String token) async => (
+    nome: 'Motorista de teste',
+    emailVerificado: email,
+    celularVerificado: phone,
+    aprovado: approved,
+  );
   @override
   Future<void> logout(String token) async {
     revoked = token;
@@ -52,6 +59,64 @@ class FakeApi extends DriverApi {
 
 void main() {
   for (final brightness in Brightness.values) {
+    testWidgets('Minha conta em modo ${brightness.name}', (t) async {
+      t.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+      await t.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      const capture = bool.fromEnvironment('CAPTURA_CONTA');
+      if (capture) {
+        await t.runAsync(() async {
+          final fonts = FontLoader('Roboto');
+          for (final weight in ['', '-Bold']) {
+            final bytes = await File(
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans$weight.ttf',
+            ).readAsBytes();
+            fonts.addFont(Future.value(ByteData.sublistView(bytes)));
+          }
+          await fonts.load();
+        });
+      }
+      final api = FakeApi()..email = brightness == Brightness.light;
+      api.phone = !api.email;
+      final store = MemoryStore()
+        ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
+      final boundary = GlobalKey();
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            home: LoginPage(api: api, store: store),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          api.email ? 'E-mail verificado' : 'E-mail pendente de verificação',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          api.phone ? 'Celular verificado' : 'Celular pendente de verificação',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        Theme.of(t.element(find.text('Minha conta'))).brightness,
+        brightness,
+      );
+      if (capture) {
+        await expectLater(
+          find.byKey(boundary),
+          matchesGoldenFile('capturas/conta-${brightness.name}.png'),
+        );
+      }
+      await t.tap(find.text('Sair'));
+      await t.pumpAndSettle();
+      expect(store.value, isNull);
+    });
     testWidgets('Entrar em modo ${brightness.name}', (t) async {
       t.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
