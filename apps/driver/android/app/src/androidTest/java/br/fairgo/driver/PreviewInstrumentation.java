@@ -10,7 +10,6 @@ import android.graphics.pdf.PdfDocument;
 import android.os.Bundle;
 import android.os.IBinder;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -60,7 +59,8 @@ public final class PreviewInstrumentation extends Instrumentation {
     }
 
     private static byte[] pdf(int pages) throws IOException {
-        try (var doc = new PdfDocument()) {
+        var doc = new PdfDocument();
+        try {
             for (int i=0;i<pages;i++) {
                 var page = doc.startPage(new PdfDocument.PageInfo.Builder(200,300,i+1).create());
                 page.getCanvas().drawColor(i==0 ? Color.RED : Color.BLUE);
@@ -69,7 +69,7 @@ public final class PreviewInstrumentation extends Instrumentation {
             var bytes = new ByteArrayOutputStream();
             doc.writeTo(bytes);
             return bytes.toByteArray();
-        }
+        } finally { doc.close(); }
     }
 
     private static void check(Context context, IBinder binder, byte[] bytes, int page, int count, int expected) throws Exception {
