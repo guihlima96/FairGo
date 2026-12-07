@@ -15,9 +15,11 @@ class VerificationPanel extends StatefulWidget {
     required this.token,
     required this.refresh,
     required this.expired,
+    this.showStatus = true,
   });
   final DriverApi api;
   final String token;
+  final bool showStatus;
   final Future<void> Function() refresh, expired;
   @override
   State<VerificationPanel> createState() => _VerificationState();
@@ -103,7 +105,7 @@ class _VerificationState extends State<VerificationPanel> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text('E-mail pendente de verificação'),
+      if (widget.showStatus) const Text('E-mail pendente de verificação'),
       if (challenge != null) ...[
         TextField(
           controller: code,

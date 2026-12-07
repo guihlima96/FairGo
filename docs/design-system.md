@@ -56,3 +56,9 @@ A central usa MapLibre Native com o estilo Liberty. Atribuição, gestos, posiç
 O login acompanha a aparência clara ou escura do Android. Para homologar no S10e, abra Entrar, alterne o modo em Configurações → Visor e compare o cabeçalho horizontal, os campos com rótulos externos, a ação azul e o link de recuperação. O rótulo corresponde ao contrato vigente de número de cadastro ou e-mail. O retorno usa a navegação do sistema.
 
 Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_a398b227bfe08191b38c62afadcbfcf9&account_id=personal) e [noturno](https://chatgpt.com/library?file_id=libfile_8b80b19394088191a6694a7c5561db72&account_id=personal).
+
+## UI-004.1 · Minha conta
+
+O responsável confirmou a homologação física de Entrar (PR #62) no Galaxy S10e. Minha conta reutiliza os temas e a marca horizontal daquela entrega. O cartão apresenta celular e e-mail separadamente conforme /me. E-mail pendente mantém a ação de verificação. Para homologar, alterne o modo do Android, confira os dois contatos, abra e volte de Documentos e Veículos, retorne ao mapa quando aprovado e teste Sair.
+
+Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_88242f64cd208191856c5303ce3a8e0f&account_id=personal) e [noturno](https://chatgpt.com/library?file_id=libfile_d6171e36e00c81918773c0b6122e2aab&account_id=personal).
