@@ -62,3 +62,9 @@ Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_a398b227
 O responsável confirmou a homologação física de Entrar (PR #62) no Galaxy S10e. Minha conta reutiliza os temas e a marca horizontal daquela entrega. O cartão apresenta celular e e-mail separadamente conforme /me. E-mail pendente mantém a ação de verificação. Para homologar, alterne o modo do Android, confira os dois contatos, abra e volte de Documentos e Veículos, retorne ao mapa quando aprovado e teste Sair.
 
 Modelos aprovados: [diurno](https://chatgpt.com/library?file_id=libfile_88242f64cd208191856c5303ce3a8e0f&account_id=personal) e [noturno](https://chatgpt.com/library?file_id=libfile_d6171e36e00c81918773c0b6122e2aab&account_id=personal).
+
+## UI-004.2 · Meus documentos
+
+Em 07/12/2026, o responsável homologou Minha conta (UI-004.1, PR #63) no Samsung Galaxy S10e. Os 9/9 testes passaram sem ressalvas nos cenários avaliados.
+
+Meus documentos acompanha a aparência do sistema e compartilha cabeçalho, marca e estilo dos cartões com Minha conta. O resumo apresenta a situação cadastral e a orientação pública retornadas pela API. A lista identifica cada tipo, obrigatoriedade e presença de revisão atual. Enviado indica o recebimento do arquivo.

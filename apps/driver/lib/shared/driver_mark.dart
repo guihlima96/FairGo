@@ -137,3 +137,35 @@ class _RibbonPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RibbonPainter oldDelegate) => false;
 }
+
+class DriverPageHeader extends StatelessWidget {
+  const DriverPageHeader({super.key, required this.title, required this.back});
+  final String title;
+  final VoidCallback? back;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          IconButton(
+            tooltip: 'Voltar',
+            onPressed: back,
+            icon: const Icon(Icons.arrow_back),
+          ),
+          const Expanded(child: LoginBrand()),
+        ],
+      ),
+      const SizedBox(height: 20),
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.headlineLarge
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+      ),
+      const SizedBox(height: 20),
+    ],
+  );
+}

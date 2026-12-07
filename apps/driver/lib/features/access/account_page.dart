@@ -27,16 +27,7 @@ class AccountPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(controlRadius),
-      side: BorderSide(color: dark ? const Color(0xff405069) : outline),
-    );
-    Widget surface(Widget child) => Material(
-      color: dark ? const Color(0xff1c293b) : Colors.white,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
+    Widget surface(Widget child) => Card(child: child);
     Widget destination(String label, IconData icon, VoidCallback open) =>
         surface(
           ListTile(
@@ -75,27 +66,10 @@ class AccountPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Voltar',
-                      onPressed: busy ? null : back,
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                    const Expanded(child: LoginBrand()),
-                  ],
+                DriverPageHeader(
+                  title: 'Minha conta',
+                  back: busy ? null : back,
                 ),
-                const SizedBox(height: 20),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Minha conta',
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
                 surface(
                   Padding(
                     padding: const EdgeInsets.all(16),

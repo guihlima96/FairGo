@@ -83,10 +83,15 @@ final driverTheme = ThemeData(
   ),
 );
 
-final loginLightTheme = _loginTheme(Brightness.light);
-final loginDarkTheme = _loginTheme(Brightness.dark);
+final driverLightAppearance = _appearanceTheme(Brightness.light);
+final driverDarkAppearance = _appearanceTheme(Brightness.dark);
 
-ThemeData _loginTheme(Brightness brightness) {
+ThemeData driverAppearance(BuildContext context) =>
+    MediaQuery.platformBrightnessOf(context) == Brightness.dark
+    ? driverDarkAppearance
+    : driverLightAppearance;
+
+ThemeData _appearanceTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final surface = dark ? const Color(0xff091727) : const Color(0xfff3f7fb);
   final ink = dark ? Colors.white : const Color(0xff081d40);
@@ -103,6 +108,16 @@ ThemeData _loginTheme(Brightness brightness) {
     brightness: brightness,
     fontFamily: 'Roboto',
     colorScheme: scheme,
+    cardTheme: CardThemeData(
+      color: dark ? const Color(0xff1c293b) : Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        side: BorderSide(color: dark ? const Color(0xff405069) : outline),
+      ),
+    ),
     scaffoldBackgroundColor: surface,
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
