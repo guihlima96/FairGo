@@ -483,7 +483,9 @@ void main() {
         find.widgetWithText(TextField, 'Código do município (7 dígitos)'),
         '0000002',
       );
-      await t.tap(find.byType(DropdownButtonFormField<bool>));
+      final airControl = find.byType(DropdownButtonFormField<bool>);
+      await t.ensureVisible(airControl);
+      await t.tap(airControl);
       await t.pumpAndSettle();
       await t.tap(find.text('Sim').last);
       await t.pumpAndSettle();
