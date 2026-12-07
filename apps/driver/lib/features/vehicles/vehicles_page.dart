@@ -1,3 +1,5 @@
+import '../../shared/document_preview.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -229,6 +231,7 @@ class _VehiclesState extends State<VehiclesPage> {
         ),
       ),
       if (filename != null) Text(filename!),
+      if (pdf != null) DocumentPreview(bytes: pdf!),
       if (preview != null)
         Text(
           "Documento: ${preview!['documento']}. Placa: ${preview!['placa']['texto'] ?? preview!['placa']['estado']}. Ano: ${preview!['fabricacao']['numero'] ?? preview!['fabricacao']['estado']}. Dados extraídos para conferência. Autenticidade não verificada.",
@@ -427,6 +430,7 @@ class _VehiclesState extends State<VehiclesPage> {
                           ),
                         if (manual != null) ...[
                           Text(manual!.name),
+                          DocumentPreview(bytes: manual!.bytes),
                           FilledButton(
                             onPressed: busy || hasUnsavedChanges
                                 ? null

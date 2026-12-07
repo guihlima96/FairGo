@@ -80,3 +80,22 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/driver-badging"
           grep -F "sdkVersion:'29'" "$RUNNER_TEMP/driver-badging"
+      - name: Preparar teste nativo da prévia no Android 10
+        run: |
+          flutter build apk --debug --no-pub --target-platform android-x64
+          cd android
+          ./gradlew :app:assembleDebugAndroidTest -Ptarget-platform=android-x64
+      - name: Habilitar KVM no runner
+        run: sudo chmod 666 /dev/kvm
+      - name: Renderizar documentos sintéticos no Android API 29
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          working-directory: apps/driver
+          script: |
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w br.fairgo.driver.test/br.fairgo.driver.PreviewInstrumentation | tee "$RUNNER_TEMP/preview-result"
+            grep -F 'preview=passed' "$RUNNER_TEMP/preview-result"

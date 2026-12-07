@@ -1,3 +1,5 @@
+import '../../shared/document_preview.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -267,14 +269,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
                 Text(
                   '${photo || editing == 'TOXICOLOGICO' ? 'JPEG' : 'JPEG ou PDF'} · até 4 MiB',
                 ),
-                if (photo && bytes != null)
-                  Image.memory(
-                    bytes!,
-                    height: 180,
-                    cacheWidth: 400,
-                    errorBuilder: (_, _, _) =>
-                        const Text('Prévia indisponível'),
-                  ),
+                if (bytes != null)
+                  DocumentPreview(bytes: bytes!, initiallyOpen: photo),
                 if (filename != null) Text(filename!),
                 OutlinedButton(
                   onPressed: busy ? null : select,

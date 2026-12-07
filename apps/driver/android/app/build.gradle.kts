@@ -12,6 +12,7 @@ android {
     }
     defaultConfig {
         applicationId = "br.fairgo.driver"
+        testInstrumentationRunner = "br.fairgo.driver.PreviewInstrumentation"
         minSdk = 29
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

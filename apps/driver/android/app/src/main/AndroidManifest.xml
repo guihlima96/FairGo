@@ -5,6 +5,7 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <application android:name="${applicationName}" android:label="FairGo Driver"
         android:icon="@drawable/driver_icon" android:usesCleartextTraffic="false">
+        <service android:name=".PreviewService" android:exported="false" android:isolatedProcess="true" android:process=":preview" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.camera"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths" />
