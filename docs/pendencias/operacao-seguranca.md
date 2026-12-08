@@ -25,3 +25,15 @@ SEC-001.1 / VUL-02: controle PBKDF2 por JVM implementado para revisão. Pendente
 SEC-001.2 / VUL-01: validar em auditoria independente a ordem de aquisição das reservas, proteção de segredos e calibração em ambiente com proxy, múltiplas instâncias e contenção da chave global.
 
 SEC-001.3 / VUL-04: cotas de uploads manuais (20/15min por titular), limite de sessões simultâneas Driver (3 por conta) e contenção Admin por origem (20/5min) implementados na PR #46 prevista (`fix/sec-001-3-uploads-sessoes-admin`). Pendentes validação completa com PostgreSQL/CI, calibração em carga e redes compartilhadas (`OS-06`), auditoria independente e aprovação do responsável.
+
+## MAP-002.0 · Retomada e descarte do mapa Android
+
+**HOM-007.2 — SecurityException.** O stack informado aponta ausência de WAKE_LOCK ao retomar a superfície. A permissão normal passa a integrar o manifesto principal e o CI confere a declaração no APK ARM64. O aplicativo não adquire um wake lock próprio.
+
+**HOM-007.1 — destruição nativa, bloqueadora até homologação física.** O relato cita libmaplibre.so, memcpy, destrutor de MapRenderer e FinalizerDaemon. A presença desses frames localiza a falha no encerramento nativo, mas não identifica quem invalidou a memória. BufferQueue abandonado e desconexão EGL são evidências de transição da superfície, insuficientes para atribuir causalidade. No SDK 11.11.0, MapView.onDestroy delega a destruição ao mapa nativo e ao renderizador; MapRenderer também declara um finalizador nativo. O FAIRGO não invoca esse finalizador diretamente.
+
+O stack de retomada contém VirtualDisplayController.resetSurface. O mapa usa composição híbrida explícita de Flutter, mantendo o SurfaceView do MapLibre na hierarquia da Activity. Isso retira o VirtualDisplay desse caminho específico. A integração combina o estado da Activity com o vínculo da View à janela, pausa e para antes de destruir e ignora eventos posteriores ao descarte. MainActivity continua registrando uma fábrica com o Lifecycle da Activity. MapLibre, Java e a política de sessão permanecem nas versões existentes. Avaliar fluidez das sobreposições e gestos no aparelho após a mudança de composição.
+
+**Homologação no S10e (Android 10/ARM64):** anotar versão do APK, PID e PSS inicial com o mapa estabilizado. Repetir dez ciclos de início/segundo plano e bloqueio/desbloqueio, alternar mapa → Minha conta → mapa e mapa → veículos → mapa, repetir logout/login. Conferir estilo carregado, arraste, zoom, localização e recentralização em cada série. Comparar PSS em repouso no início e ao final de séries com a mesma área de mapa; registrar tendência, PID, falhas e fluidez. Coletar stack nativo simbolizado/build ID se o processo encerrar, omitindo coordenadas e dados de contas. O teste do emulador usa dados sintéticos e não encerra a pendência física.
+
+Referência técnica: [composição de Platform Views no Flutter](https://docs.flutter.dev/platform-integration/android/platform-views).

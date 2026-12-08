@@ -10,8 +10,20 @@ void main() {
   testWidgets('MapLibre envia showFix, recentraliza e trata falha de estilo', (
     t,
   ) async {
-    simulateAndroidMap(t);
     final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    late MethodChannel channel;
+    simulateAndroidMap(
+      t,
+      created: (id) {
+        channel = MethodChannel('br.fairgo.driver/map/$id');
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      },
+    );
     var requests = 0;
     messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
       requests++;
@@ -24,18 +36,6 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: Scaffold(body: DriverMap())));
     await t.pumpAndSettle();
 
-    final view = t.widget<AndroidView>(find.byType(AndroidView));
-    expect(view.viewType, 'br.fairgo.driver/map');
-
-    final calls = <MethodCall>[];
-    const channel = MethodChannel('br.fairgo.driver/map/7');
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-    view.onPlatformViewCreated!(7);
     await t.tap(find.text('Obter localização'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Recentralizar'));
