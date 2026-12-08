@@ -81,4 +81,10 @@ Android API 29: PdfRenderer e BitmapFactory em serviço isolado sem permissões.
 
 Em 07/12/2026, no Samsung Galaxy S10e (Android API 29), o responsável aprovou os 24/24 testes físicos da PR #65 sem ressalvas e validou o HOM-006.1 após a correção da PR #66. Durante a autorização administrativa de reenvio de documentos, revalidou também a preservação das caixas de conferência documental da PR #56. Estes resultados registram homologação física dos cenários avaliados; a auditoria independente de segurança é uma atividade separada.
 
-Lista, cadastro de placa e detalhe acompanham o tema do sistema e reutilizam o cabeçalho e os cartões compartilhados. O ícone genérico representa o veículo. A homologação física de UI-004.3 aguarda execução.
+Lista, cadastro de placa e detalhe acompanham o tema do sistema e reutilizam o cabeçalho e os cartões compartilhados. O ícone genérico representa o veículo. Em 07/12/2026, o responsável homologou a PR #67 no Samsung Galaxy S10e, Android API 29. Foram aprovados 4/4 cenários de identidade visual, 7/7 de cadastro e listagem, 6/6 de dados técnicos e 7/7 de CRLV e estabilidade: 24/24, sem ressalvas.
+
+## UI-004.4 · Boas-vindas
+
+A tela inicial acompanha a aparência do sistema. A marca vertical usa o mesmo símbolo em fita e wordmark dos cabeçalhos horizontais. O conteúdo fica centralizado e permite rolagem em telas menores ou com fonte ampliada. Entrar e Criar conta mantêm as rotas existentes. A homologação física desta tela no S10e permanece pendente.
+
+Referências aprovadas: [diurna](https://chatgpt.com/library?file_id=libfile_657c3dcea2d881919c18fcdb215e09e1&account_id=personal) e [noturna](https://chatgpt.com/library?file_id=libfile_66c46a2c3e648191a76da51e0df7b5bc&account_id=personal).
