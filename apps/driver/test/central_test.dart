@@ -14,8 +14,20 @@ void main() {
   testWidgets('posição e recentralização reutilizam uma única consulta', (
     t,
   ) async {
-    simulateAndroidMap(t);
     final messenger = t.binding.defaultBinaryMessenger;
+    final moves = <MethodCall>[];
+    late MethodChannel channel;
+    simulateAndroidMap(
+      t,
+      created: (id) {
+        channel = MethodChannel('br.fairgo.driver/map/$id');
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          moves.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      },
+    );
     var requests = 0;
     messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
       requests++;
@@ -30,15 +42,6 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    final map = t.widget<AndroidView>(find.byType(AndroidView));
-    final moves = <MethodCall>[];
-    const channel = MethodChannel('br.fairgo.driver/map/42');
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      moves.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    map.onPlatformViewCreated!(42);
     await t.tap(find.text('Obter localização'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Recentralizar'));

@@ -46,7 +46,7 @@ final class DriverMap extends PlatformViewFactory {
         return new NativeMapView(context, messenger, id, lifecycle);
     }
 
-    private static final class NativeMapView implements PlatformView, ComponentCallbacks {
+    private static final class NativeMapView implements PlatformView, ComponentCallbacks, View.OnAttachStateChangeListener {
         private final Context application;
         private final MapView mapView;
         private final Lifecycle lifecycle;
@@ -63,6 +63,7 @@ final class DriverMap extends PlatformViewFactory {
         private double pendingLon;
         private boolean pendingApprox;
         private boolean hasPendingFix;
+        private boolean cameraRequested;
 
         NativeMapView(Context context, BinaryMessenger messenger, int id, Lifecycle lifecycle) {
             application = context.getApplicationContext();
@@ -72,10 +73,11 @@ final class DriverMap extends PlatformViewFactory {
             this.lifecycle = lifecycle;
             surface = new MapSurfaceLifecycle(mapView::onStart, mapView::onResume,
                 mapView::onPause, mapView::onStop, mapView::onDestroy);
+            mapView.addOnAttachStateChangeListener(this);
             observer = (owner, event) -> {
                 switch (event) {
                     case ON_START -> surface.start();
-                    case ON_RESUME -> surface.resume();
+                    case ON_RESUME -> { surface.resume(); flushCamera(); }
                     case ON_PAUSE -> surface.pause();
                     case ON_STOP -> surface.stop();
                     case ON_DESTROY -> dispose();
@@ -99,6 +101,7 @@ final class DriverMap extends PlatformViewFactory {
                         pendingLon = lon.doubleValue();
                         pendingApprox = Boolean.TRUE.equals(call.argument("approximate"));
                         hasPendingFix = true;
+                        cameraRequested = true;
                         applyPendingFix();
                         result.success(null);
                     }
@@ -166,9 +169,18 @@ final class DriverMap extends PlatformViewFactory {
                     source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(pendingLon, pendingLat)));
                 }
             }
+            flushCamera();
+        }
+
+        private void flushCamera() {
+            if (disposed || !surface.isResumed() || !cameraRequested || mapLibreMap == null) return;
+            cameraRequested = false;
             mapLibreMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
                     new LatLng(pendingLat, pendingLon), pendingApprox ? 13.0 : 16.0));
         }
+
+        @Override public void onViewAttachedToWindow(View view) { surface.attach(); flushCamera(); }
+        @Override public void onViewDetachedFromWindow(View view) { surface.detach(); }
 
         @Override public void onLowMemory() {
             if (!disposed) mapView.onLowMemory();
@@ -187,6 +199,7 @@ final class DriverMap extends PlatformViewFactory {
         public void dispose() {
             if (disposed) return;
             disposed = true;
+            mapView.removeOnAttachStateChangeListener(this);
             lifecycle.removeObserver(observer);
             application.unregisterComponentCallbacks(this);
             mapView.removeOnDidFailLoadingMapListener(failureListener);

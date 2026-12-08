@@ -27,6 +27,8 @@ class _DriverMapState extends State<DriverMap> {
         'longitude': position.longitude,
         'approximate': position.approximate,
       });
+    } on MissingPluginException {
+      // The engine detached the native view while the request was pending.
     } on PlatformException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -38,7 +40,11 @@ class _DriverMapState extends State<DriverMap> {
 
   Future<void> retryStyle() async {
     setState(() => loadError = false);
-    await channel?.invokeMethod<void>('retryStyle');
+    try {
+      await channel?.invokeMethod<void>('retryStyle');
+    } on MissingPluginException {
+      // The view was disposed before retry reached Android.
+    }
   }
 
   Future<void> readStyleStatus(MethodChannel current) async {
@@ -50,6 +56,23 @@ class _DriverMapState extends State<DriverMap> {
     } on MissingPluginException {
       // A plataforma pode ter descartado a superfície durante a consulta.
     }
+  }
+
+  void connect(int id) {
+    if (!mounted) return;
+    channel?.setMethodCallHandler(null);
+    final current = MethodChannel('$viewType/$id');
+    channel = current;
+    current.setMethodCallHandler((call) async {
+      if (!mounted || channel != current) return;
+      if (call.method == 'onLoadError') {
+        setState(() => loadError = true);
+      } else if (call.method == 'onStyleLoaded') {
+        setState(() => loadError = false);
+      }
+    });
+    readStyleStatus(current);
+    center();
   }
 
   @override
@@ -65,21 +88,28 @@ class _DriverMapState extends State<DriverMap> {
       Expanded(
         child: Stack(
           children: [
-            AndroidView(
+            PlatformViewLink(
               viewType: viewType,
-              onPlatformViewCreated: (id) {
-                channel?.setMethodCallHandler(null);
-                channel = MethodChannel('$viewType/$id');
-                channel?.setMethodCallHandler((call) async {
-                  if (!mounted) return;
-                  if (call.method == 'onLoadError') {
-                    setState(() => loadError = true);
-                  } else if (call.method == 'onStyleLoaded') {
-                    setState(() => loadError = false);
-                  }
-                });
-                readStyleStatus(channel!);
-                center();
+              surfaceFactory: (context, controller) => AndroidViewSurface(
+                controller: controller as AndroidViewController,
+                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+                gestureRecognizers: const {},
+              ),
+              onCreatePlatformView: (params) {
+                // Keep MapLibre's SurfaceView in the Activity hierarchy on API 29.
+                final controller =
+                    PlatformViewsService.initExpensiveAndroidView(
+                      id: params.id,
+                      viewType: params.viewType,
+                      layoutDirection: Directionality.of(context),
+                      onFocus: () => params.onFocusChanged(true),
+                    );
+                controller.addOnPlatformViewCreatedListener(
+                  params.onPlatformViewCreated,
+                );
+                controller.addOnPlatformViewCreatedListener(connect);
+                controller.create();
+                return controller;
               },
             ),
             if (loadError)

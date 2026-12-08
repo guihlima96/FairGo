@@ -14,35 +14,31 @@ final class MapSurfaceLifecycle {
         this.onDestroy = onDestroy;
     }
 
-    void start() {
-        if (started || destroyed) return;
-        onStart.run();
-        started = true;
-    }
+    // Activity state and attachment may change independently on the Android main thread.
+    private boolean attached, activityStarted, activityResumed;
 
-    void resume() {
-        if (!started || resumed || destroyed) return;
-        onResume.run();
-        resumed = true;
-    }
+    void attach() { attached = true; reconcile(); }
+    void detach() { attached = false; reconcile(); }
+    void start() { activityStarted = true; reconcile(); }
+    void resume() { activityResumed = true; reconcile(); }
+    void pause() { activityResumed = false; reconcile(); }
+    void stop() { activityStarted = activityResumed = false; reconcile(); }
 
-    void pause() {
-        if (!resumed) return;
-        onPause.run();
-        resumed = false;
-    }
+    boolean isResumed() { return resumed && !destroyed; }
 
-    void stop() {
-        if (!started) return;
-        pause();
-        onStop.run();
-        started = false;
+    private void reconcile() {
+        boolean wantStart = !destroyed && attached && activityStarted;
+        boolean wantResume = wantStart && activityResumed;
+        if (resumed && !wantResume) { resumed = false; onPause.run(); }
+        if (started && !wantStart) { started = false; onStop.run(); }
+        if (!started && wantStart) { started = true; onStart.run(); }
+        if (!resumed && wantResume) { resumed = true; onResume.run(); }
     }
 
     void destroy() {
         if (destroyed) return;
-        stop();
-        onDestroy.run();
         destroyed = true;
+        reconcile();
+        onDestroy.run();
     }
 }
