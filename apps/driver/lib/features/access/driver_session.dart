@@ -40,6 +40,38 @@ class _DriverSessionState extends State<DriverSession>
   _Destination destination = _Destination.account;
   bool phoneVerified = false;
   bool approved = false;
+  bool needsRefresh = false;
+  int profileRequest = 0;
+
+  Future<void> updateProfile(Grant saved, {bool initial = false}) async {
+    final version = generation;
+    final request = ++profileRequest;
+    bool current() => active(version) && request == profileRequest;
+    try {
+      final profile = await widget.api.perfil(saved.token);
+      if (!current()) return;
+      setState(() {
+        final changed = approved != profile.aprovado;
+        name = profile.nome;
+        verified = profile.emailVerificado;
+        phoneVerified = profile.celularVerificado;
+        approved = profile.aprovado;
+        needsRefresh = false;
+        if (initial || changed) {
+          destination = approved ? _Destination.central : _Destination.account;
+        }
+      });
+    } on DriverFailure catch (error) {
+      if (!current()) return;
+      if (error.status == 401) {
+        await forget();
+        if (active(version)) setState(() {});
+      } else if (!initial) {
+        setState(() => needsRefresh = true);
+      }
+      rethrow;
+    }
+  }
   Grant? grant;
   Timer? timer;
 
@@ -75,6 +107,8 @@ class _DriverSessionState extends State<DriverSession>
 
   Future<void> forget() async {
     timer?.cancel();
+    profileRequest++;
+    needsRefresh = false;
     name = null;
     grant = null;
     approved = false;
@@ -90,24 +124,14 @@ class _DriverSessionState extends State<DriverSession>
   Future<void> identify(Grant saved) async {
     final version = generation;
     if (saved.expires.isAfter(DateTime.now())) {
-      try {
-        final who = await widget.api.perfil(saved.token);
-        if (!active(version)) return;
-        final remaining = saved.expires.difference(DateTime.now());
-        if (!remaining.isNegative && remaining != Duration.zero) {
-          grant = saved;
-          name = who.nome;
-          verified = who.emailVerificado;
-          phoneVerified = who.celularVerificado;
-          approved = who.aprovado;
-          destination = approved ? _Destination.central : _Destination.account;
-          timer?.cancel();
-          timer = Timer(remaining, expire);
-          return;
-        }
-      } on DriverFailure catch (error) {
-        if (active(version) && error.status == 401) await forget();
-        rethrow;
+      await updateProfile(saved, initial: true);
+      if (!active(version)) return;
+      final remaining = saved.expires.difference(DateTime.now());
+      if (remaining > Duration.zero) {
+        grant = saved;
+        timer?.cancel();
+        timer = Timer(remaining, expire);
+        return;
       }
     }
     await forget();
@@ -193,9 +217,9 @@ class _DriverSessionState extends State<DriverSession>
           final saved = grant;
           setState(() {
             destination = _Destination.account;
-            approved = false;
+            needsRefresh = true;
           });
-          if (saved != null) run(() => identify(saved));
+          if (saved != null) run(() => updateProfile(saved));
         },
       );
     }
@@ -251,20 +275,27 @@ class _DriverSessionState extends State<DriverSession>
               },
             )
           : PopScope(
-              canPop: !busy && !approved,
+              canPop: !busy && !approved && !needsRefresh,
               onPopInvokedWithResult: (popped, _) {
-                if (!popped && approved && !busy) {
+                if (!popped && needsRefresh && !busy) {
+                  run(() => updateProfile(currentGrant!));
+                } else if (!popped && approved && !busy) {
                   setState(() => destination = _Destination.central);
                 }
               },
               child: AccountPage(
                 name: name!,
+                retryProfile: needsRefresh
+                    ? () => run(() => updateProfile(currentGrant!))
+                    : null,
                 phoneVerified: phoneVerified,
                 emailVerified: verified,
                 busy: busy,
                 notice: notice,
                 back: () {
-                  if (approved) {
+                  if (needsRefresh) {
+                    run(() => updateProfile(currentGrant!));
+                  } else if (approved) {
                     setState(() => destination = _Destination.central);
                   } else {
                     Navigator.pop(context);
@@ -284,13 +315,7 @@ class _DriverSessionState extends State<DriverSession>
                   refresh: () async {
                     final saved = grant;
                     if (saved == null) return;
-                    final current = await widget.api.perfil(saved.token);
-                    if (mounted && grant == saved) {
-                      setState(() {
-                        verified = current.emailVerificado;
-                        phoneVerified = current.celularVerificado;
-                      });
-                    }
+                    await updateProfile(saved);
                   },
                 ),
               ),

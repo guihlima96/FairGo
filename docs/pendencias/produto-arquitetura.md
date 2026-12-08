@@ -17,3 +17,11 @@ Estes itens vêm da documentação de produto e complementam o levantamento das 
 
 - **Proposta C da `ARQ-803` (`ARQ-803.3`):** permanece pendente de execução a separação do caso de uso de login/sessão de `ContaDriver`, a ser conduzida junto ao desacoplamento interno do pacote `br.fairgo` sem alterar contratos REST ou fronteiras transacionais (`GOV-05`, `ACP-01` em [AUD-001.0](../auditoria/AUD-001.0.md)).
 - **Reuso futuro por Passenger e FairGo Recharge:** preservar o monólito modular e aplicar SOLID, DRY, KISS e YAGNI — reaproveitar mecanismos neutros (núcleo documental, prova de códigos, adaptadores de notificação, cotas, transporte/sessão segura mobile e Design System `UI-001.1`) mantendo políticas de habilitação veicular, biometria de passageiro e regras financeiras/controlador de Recharge isoladas em seus próprios contextos ([identidade conceitual](../identidade-conceitual.md)).
+
+### ARQ-FLT-001.2 — retorno documental e estado autenticado
+
+A consulta do perfil recupera conjuntamente nome, contatos e aprovação. Uma falha transitória no retorno de Documentos mantém Minha conta e oferece nova consulta antes de retornar à central. Uma resposta administrativa sem aprovação mantém a sessão no perfil. HTTP 401 remove a credencial.
+
+AUD69-04: no fluxo de logout, forget cancela o timer e remove a referência à sessão antes da primeira espera pelo armazenamento. O teste mantém a limpeza pendente enquanto o prazo expira e verifica a quantidade de limpezas e a revogação remota.
+
+AUD69-03 permanece como evolução arquitetural posterior da navegação autenticada. A troca das referências visuais diurna e noturna em AUD69-05 foi intencional.
