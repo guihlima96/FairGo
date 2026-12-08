@@ -54,13 +54,19 @@ class SessoesDriverTest {
         };
     }
 
-    private HttpServletRequest req() {
+    private HttpServletRequest req(String... modos) {
         return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> "127.0.0.1");
+                new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> switch (m.getName()) {
+                    case "getRemoteAddr" -> "127.0.0.1";
+                    case "getHeaders" -> "FairGo-Sessao".equals(a[0])
+                            ? Collections.enumeration(List.of(modos))
+                            : Collections.emptyEnumeration();
+                    default -> null;
+                });
     }
 
     private List<String> digestsAtivos(UUID usuario) {
-        return db.queryForList("SELECT digest FROM sessoes_driver WHERE usuario_id=? ORDER BY expira_em ASC, digest ASC",
+        return db.queryForList("SELECT digest FROM sessoes_driver WHERE usuario_id=? ORDER BY emitida_em ASC, digest ASC",
                 String.class, usuario);
     }
 
@@ -132,5 +138,31 @@ class SessoesDriverTest {
         String tokenRec = rec.emitir(titular, Duration.ofMinutes(5)).orElseThrow().token();
         assertTrue(rec.redefinir(tokenRec, "nova1234"));
         assertEquals(0, digestsAtivos(titular).size());
+    }
+
+    @Test void ordenacaoPorEmissaoPreservaPosicaoEntreLegadasERotativasAposRenovacao() {
+        var api = contas(3, encoderOk());
+        var legada1 = api.entrar(new ContaDriver.Login(emailTitular, "s"), req());
+        var rotativa2 = api.entrar(new ContaDriver.Login(emailTitular, "s"), req("rotativa"));
+        var legada3 = api.entrar(new ContaDriver.Login(emailTitular, "s"), req());
+
+        var sessoes = new SessoesDriver(db, BancoTeste.transacao(db),
+                new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30);
+        // Renova rotativa2: atualiza ultima_atividade_em, mas não altera emitida_em.
+        var renovada = sessoes.renovar(rotativa2.renovacao());
+        assertNotEquals(rotativa2.token(), renovada.token());
+
+        // 4º login deve revogar legada1 (emissão mais antiga), mantendo rotativa2 e legada3.
+        var rotativa4 = api.entrar(new ContaDriver.Login(emailTitular, "s"), req("rotativa"));
+        var ativos = digestsAtivos(titular);
+        assertEquals(3, ativos.size());
+        assertFalse(ativos.contains(TokenOpaco.hash(legada1.token())));
+
+        // 5º login deve revogar a família de rotativa2 (segunda emissão mais antiga), mesmo após renovação recente.
+        api.entrar(new ContaDriver.Login(emailTitular, "s"), req());
+        assertEquals(3, digestsAtivos(titular).size());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> sessoes.renovar(renovada.renovacao()));
+        assertNotNull(rotativa4.renovacao());
     }
 }

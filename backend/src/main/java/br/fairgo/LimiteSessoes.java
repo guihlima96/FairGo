@@ -21,14 +21,14 @@ class LimiteSessoes {
     }
 
     /**
-     * Mantém a sessão nova e as (maximo-1) outras de maior expiração. Desempate: expira_em e, se igual,
-     * digest, ambos decrescentes; as demais, as de expiração mais antiga, são revogadas.
+     * Mantém a sessão nova e as (maximo-1) outras de emissão mais recente (critério: emitida_em DESC,
+     * digest DESC). A rotação não altera emitida_em, preservando a ordem entre dispositivos.
      */
     int aparar(UUID usuario, String digestNovo) {
         return db.update("""
                 DELETE FROM sessoes_driver WHERE digest IN (
                     SELECT digest FROM sessoes_driver WHERE usuario_id=? AND digest<>?
-                    ORDER BY expira_em DESC, digest DESC OFFSET ?)
+                    ORDER BY emitida_em DESC, digest DESC OFFSET ?)
                 """, usuario, digestNovo, politica.maximo() - 1);
     }
 }

@@ -62,6 +62,8 @@ DO 'BEGIN
 END';
 
 -- SEC-002.0: a linha pai mantém a identidade e a ordem original da sessão.
+ALTER TABLE sessoes_driver ADD COLUMN IF NOT EXISTS emitida_em timestamptz NOT NULL DEFAULT now();
+ALTER TABLE sessoes_driver ADD COLUMN IF NOT EXISTS ultima_atividade_em timestamptz NOT NULL DEFAULT now();
 CREATE TABLE IF NOT EXISTS renovacoes_driver (
     digest char(64) PRIMARY KEY,
     sessao char(64) NOT NULL REFERENCES sessoes_driver(digest) ON DELETE CASCADE,

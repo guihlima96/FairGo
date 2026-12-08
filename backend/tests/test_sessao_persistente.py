@@ -36,10 +36,11 @@ def http(method, path, data=None, authorization=None, rotate=False):
         return response.status, json.loads(body) if body else {}
 
 @contextmanager
-def server(env):
+def server(env, *extra_args):
     jar, = pathlib.Path("target").glob("backend-*.jar")
-    with subprocess.Popen(["java", "-jar", str(jar), "--server.address=127.0.0.1", "--server.port=18085",
-            "--fairgo.sessao.acesso-segundos=900", "--fairgo.sessao.renovacao-dias=30"], env=env) as proc:
+    args = ["java", "-jar", str(jar), "--server.address=127.0.0.1", "--server.port=18085",
+            *(extra_args or ("--fairgo.sessao.acesso-segundos=900", "--fairgo.sessao.renovacao-dias=30"))]
+    with subprocess.Popen(args, env=env) as proc:
         try:
             for _ in range(90):
                 if proc.poll() is not None:
@@ -112,6 +113,16 @@ class Persistencia(unittest.TestCase):
             self.assertEqual(http("DELETE","sessoes/atual",authorization="Bearer "+new["token"])[0],204)
             self.assertEqual(refresh(new)[0],401)
             self.assertEqual(me(other),200)
+            # Cabeçalho inválido não faz fallback silencioso para legado.
+            req_invalido = urllib.request.Request(BASE + "/api/driver/sessoes",
+                    json.dumps({"identificador": a["email"], "senha": a["senha"]}).encode(),
+                    {"Content-Type": "application/json", "FairGo-Sessao": "invalido"}, method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as erro:
+                urllib.request.urlopen(req_invalido, timeout=15)
+            self.assertEqual(erro.exception.code, 400)
+        with server(env, "--fairgo.sessao.acesso-segundos=0", "--fairgo.sessao.renovacao-dias=0"):
+            status_503, _ = http("POST", "sessoes", {"identificador": a["email"], "senha": a["senha"]}, rotate=True)
+            self.assertEqual(status_503, 503)
 
 if __name__ == "__main__":
     unittest.main()
