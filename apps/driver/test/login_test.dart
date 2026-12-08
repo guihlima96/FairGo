@@ -20,10 +20,14 @@ import 'package:material_ui/material_ui.dart';
 class MemoryStore extends SessionStore {
   MemoryStore() : super('test');
   Grant? value;
+  Completer<void>? clearing;
+  int clears = 0;
   @override
   Future<Grant?> read() async => value;
   @override
   Future<void> clear() async {
+    clears++;
+    await clearing?.future;
     value = null;
   }
 
@@ -42,6 +46,13 @@ class FakeApi extends DriverApi {
   String? revoked;
   Completer<void>? identifying;
   bool rejectProfile = false;
+  bool offline = false;
+  @override
+  Future<Map<String, dynamic>> personalStatus(String token) async => {
+    'analise': {'situacao': 'APROVADO'},
+    'documentos': [],
+  };
+
   @override
   Future<Grant> login(String id, String password) {
     calls++;
@@ -50,16 +61,22 @@ class FakeApi extends DriverApi {
 
   @override
   Future<
-    ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
+    ({
+      String nome,
+      bool emailVerificado,
+      bool celularVerificado,
+      DriverApproval approval,
+    })
   >
   perfil(String token) async {
     await identifying?.future;
+    if (offline) throw const DriverFailure('Sem conexao.');
     if (rejectProfile) throw const DriverFailure("Sessão revogada.", 401);
     return (
       nome: 'Motorista de teste',
       emailVerificado: email,
       celularVerificado: phone,
-      aprovado: approved,
+      approval: approved ? DriverApproval.approved : DriverApproval.pending,
     );
   }
 
@@ -255,6 +272,60 @@ void main() {
     await t.pumpAndSettle();
     expect(store.value, isNull);
   });
+  testWidgets('logout com limpeza pendente atravessa o prazo uma vez', (
+    t,
+  ) async {
+    final api = FakeApi();
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(minutes: 1)))
+      ..clearing = Completer<void>();
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverSession(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Sair'));
+    await t.tap(find.text('Sair'));
+    await t.pump(const Duration(minutes: 2));
+    expect(store.clears, 1);
+    store.clearing!.complete();
+    await t.pumpAndSettle();
+    expect(api.revoked, 'teste');
+    expect(store.clears, 1);
+  });
+
+  testWidgets('retorno documental permite revalidar no mesmo perfil', (
+    t,
+  ) async {
+    simulateAndroidMap(t);
+    final api = FakeApi()..approved = true;
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverSession(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Perfil'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Meus documentos'));
+    await t.tap(find.text('Meus documentos'));
+    await t.pumpAndSettle();
+    api.offline = true;
+    await t.tap(find.byTooltip('Voltar'));
+    await t.pumpAndSettle();
+    expect(store.value, isNotNull);
+    api.offline = false;
+    final retry = find.text('Atualizar perfil');
+    await t.scrollUntilVisible(retry, 150);
+    await t.tap(retry);
+    await t.pumpAndSettle();
+    expect(find.byType(AccountPage), findsOneWidget);
+    expect(retry, findsNothing);
+  });
+
   testWidgets('protege senha, envia uma vez, identifica e encerra sessão', (
     tester,
   ) async {

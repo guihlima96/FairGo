@@ -11,6 +11,7 @@ class AccountPage extends StatelessWidget {
     required this.emailVerified,
     required this.busy,
     this.notice,
+    this.retryProfile,
     required this.back,
     required this.documents,
     required this.vehicles,
@@ -19,6 +20,7 @@ class AccountPage extends StatelessWidget {
   });
   final String name;
   final String? notice;
+  final VoidCallback? retryProfile;
   final bool phoneVerified, emailVerified, busy;
   final VoidCallback back, documents, vehicles, logout;
   final Widget verification;
@@ -137,6 +139,11 @@ class AccountPage extends StatelessWidget {
                   icon: const Icon(Icons.logout),
                   label: const Text('Sair'),
                 ),
+                if (retryProfile != null)
+                  TextButton(
+                    onPressed: busy ? null : retryProfile,
+                    child: const Text('Atualizar perfil'),
+                  ),
                 if (busy) const LinearProgressIndicator(),
                 if (notice != null)
                   Semantics(liveRegion: true, child: Text(notice!)),
