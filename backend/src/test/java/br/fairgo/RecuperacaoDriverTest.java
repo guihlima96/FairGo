@@ -105,7 +105,8 @@ class RecuperacaoDriverTest {
     @Test void saturacaoPreservaTokenSenhaESessao() throws Exception {
         verificar();
         String token = servico.emitir(titular,PRAZO_TESTE).orElseThrow().token();
-        db.update("INSERT INTO sessoes_driver VALUES (?,?,now()+interval '1 hour')", TokenOpaco.hash(token), titular);
+        var sessoes = new SessoesDriver(db, transacao(), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30);
+        var par = transacao().execute(status -> sessoes.emitir(titular, true));
         var entrada = new CountDownLatch(1);
         var liberar = new CountDownLatch(1);
         var limitado = new DerivacaoLimitada(new EncoderTeste() {
@@ -122,7 +123,7 @@ class RecuperacaoDriverTest {
         var tentativas = new TentativasDriver(null,null,null) {
             @Override void limitarOrigem(String chave,int maximo) {}
         };
-        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,new LimiteSessoes(db,new PoliticaSessao(3)));
+        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30));
         String outroEmail = UUID.randomUUID()+"@example.invalid";
         String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
         var cadastro = new ContaDriver.Cadastro("Teste",cpf,"11999990000",outroEmail,"teste1234");
@@ -140,6 +141,8 @@ class RecuperacaoDriverTest {
             ocupante.get(10,TimeUnit.SECONDS);
             assertNotNull(contas.cadastrar(cadastro,requisicao()).id());
             assertTrue(reset.redefinir(token,"teste"));
+            assertEquals(401, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> sessoes.renovar(par.renovacao())).getStatusCode().value());
             assertFalse(reset.redefinir(token,"teste"));
         } finally {
             liberar.countDown(); pool.shutdownNow();
@@ -194,7 +197,7 @@ class RecuperacaoDriverTest {
             @Override public Login reservarLogin(String origem,String conta) { return null; }
             @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }
         };
-        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null,new LimiteSessoes(db,new PoliticaSessao(3)));
+        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null,new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30));
         var req = requisicao();
         for (var login : List.of(new ContaDriver.Login(email,"antiga"),
                 new ContaDriver.Login(UUID.randomUUID().toString(),"ausente"))) {

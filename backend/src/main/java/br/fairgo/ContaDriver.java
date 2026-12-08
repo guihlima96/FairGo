@@ -31,7 +31,7 @@ class ContaDriver {
     record Credencial(UUID id, String hash) {}
     record MinhaConta(UUID id, String nome, String email, String situacao, String cpf, String celular,
                       boolean nomeVerificado, boolean emailVerificado, boolean celularVerificado) {}
-    record Sessao(String token, Instant expiraEm) {}
+
 
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
@@ -40,11 +40,11 @@ class ContaDriver {
     private final RecuperacaoDriver recuperacao;
     private final EntregaDriver entrega;
     private final TentativasDriver tentativas;
-    private final LimiteSessoes limiteSessoes;
+    private final SessoesDriver sessoes;
 
     ContaDriver(JdbcTemplate db, TransactionTemplate tx, PasswordEncoder senhas, RecuperacaoDriver recuperacao,
-                TentativasDriver tentativas, EntregaDriver entrega, LimiteSessoes limiteSessoes) {
-        this.limiteSessoes = limiteSessoes;
+                TentativasDriver tentativas, EntregaDriver entrega, SessoesDriver sessoes) {
+        this.sessoes = sessoes;
         this.entrega = entrega;
         this.db = db;
         this.tx = tx;
@@ -79,7 +79,7 @@ class ContaDriver {
     }
 
     @PostMapping("/sessoes")
-    public Sessao entrar(@Valid @RequestBody Login dados, HttpServletRequest req) {
+    public SessoesDriver.Credenciais entrar(@Valid @RequestBody Login dados, HttpServletRequest req) {
         String origem = req.getRemoteAddr();
         tentativas.limitarOrigemLogin(origem);
         String login = dados.identificador().strip().toLowerCase(Locale.ROOT);
@@ -102,16 +102,7 @@ class ContaDriver {
                     String.class, conta.id());
             if (!conta.hash().equals(atual)) throw new ResponseStatusException(UNAUTHORIZED);
             tentativas.sucesso(reserva);
-            db.update("DELETE FROM sessoes_driver WHERE usuario_id=? AND expira_em<=now()", conta.id());
-            String token = TokenOpaco.gerar("drv_");
-            String digest = TokenOpaco.hash(token);
-            // clock_timestamp(): sob o bloqueio da conta, a expiração cresce com a ordem real de emissão.
-            Instant fim = db.queryForObject("""
-                    INSERT INTO sessoes_driver(digest,usuario_id,expira_em) VALUES (?,?,clock_timestamp()+interval '8 hours')
-                    RETURNING expira_em
-                    """, java.sql.Timestamp.class, digest, conta.id()).toInstant();
-            limiteSessoes.aparar(conta.id(), digest);
-            return new Sessao(token, fim);
+            return sessoes.emitir(conta.id(), "rotativa".equals(req.getHeader("FairGo-Sessao")));
         });
     }
 
@@ -130,8 +121,7 @@ class ContaDriver {
     @DeleteMapping("/sessoes/atual")
     @ResponseStatus(NO_CONTENT)
     public void sair(@RequestHeader("Authorization") String bearer, Principal titular) {
-        db.update("DELETE FROM sessoes_driver WHERE usuario_id=? AND digest=?",
-                UUID.fromString(titular.getName()), TokenOpaco.hash(bearer.substring(7)));
+        sessoes.revogar(UUID.fromString(titular.getName()), bearer.substring(7));
     }
 
     @PostMapping("/recuperacao")
