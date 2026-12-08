@@ -64,3 +64,9 @@ DOC-001.1 — Antes de integrar a extração, homologar amostras autorizadas rep
 | ID | Prioridade | Estado | Descrição, causa raiz e critério de conclusão | Origem |
 |---|---|---|---|---|
 | `HOM-006.1` | Bloqueadora | Corrigido em `DOC-002.4` — validado fisicamente no Galaxy S10e em 07/12/2026 | Na homologação física da PR #65 (`DOC-002.3`, `1f773e4`) no Samsung Galaxy S10e (Android API 29) em 07/12/2026, a visualização de CNH sintética em PDF encerrou o processo principal duas vezes (`IllegalArgumentException: Service not registered` em `ContextImpl.unbindService` a partir de `PreviewChannel$Job.finish`). **Causa raiz confirmada:** o parâmetro `context` (`MainActivity`) sombreava `this.context` (`ApplicationContext`) no construtor de `PreviewChannel`, registrando `bindService` na `Activity` e chamando `unbindService` no `ApplicationContext`. **Correção (`DOC-002.4`):** uso exclusivo do mesmo `ApplicationContext` em `bindService` e `unbindService`, encerramento idempotente por `Job` (cancelamento, timeout de 12 s, desconexão, `dispose` e callbacks tardios), liberação única do `Semaphore(1)`, resposta única ao Flutter, proteção do processo principal contra falha residual de desconexão e regressão instrumentada na API 29 pelo `PreviewChannel` real. **Re-homologação física concluída em 07/12/2026.** | Homologação física da [#65](https://github.com/guihlima96/FairGo/pull/65) (07/12/2026) |
+
+## Driver — produto e homologação
+
+- PR #68, Boas-vindas: 13/13 cenários físicos aprovados pelo responsável no Galaxy S10e (Android API 29), sem ressalvas.
+- ARQ-FLT-001.1: homologar no mesmo aparelho as transições entre Central, Minha conta, Documentos e Veículos, a retomada, a expiração e o logout.
+- Produto: avaliar a possibilidade de remover um veículo da lista do motorista. Regras de titularidade, histórico e apresentação dependem de definição futura.

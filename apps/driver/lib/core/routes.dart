@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'api_config.dart';
 import 'driver_api.dart';
 import 'session_store.dart';
-import '../features/access/login_page.dart';
+import '../features/access/driver_session.dart';
 
 import '../features/access/signup_page.dart';
 import '../features/welcome/welcome_page.dart';
@@ -17,7 +17,7 @@ abstract final class DriverRoutes {
     home: (_) => const WelcomePage(),
     login: (_) {
       final config = DriverApiConfig.fromEnvironment();
-      return LoginPage(
+      return DriverSession(
         api: DriverApi(config),
         store: SessionStore(config.base?.toString() ?? ''),
       );

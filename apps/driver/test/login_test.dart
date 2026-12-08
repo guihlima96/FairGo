@@ -1,5 +1,10 @@
 import 'map_test_support.dart';
 
+import 'package:fairgo_driver/features/access/account_page.dart';
+import 'package:fairgo_driver/features/documents/documents_page.dart';
+import 'package:fairgo_driver/features/vehicles/vehicles_page.dart';
+import 'package:fairgo_driver/features/central/driver_central.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -8,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:fairgo_driver/core/api_config.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/core/session_store.dart';
-import 'package:fairgo_driver/features/access/login_page.dart';
+import 'package:fairgo_driver/features/access/driver_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +40,8 @@ class FakeApi extends DriverApi {
   bool approved = false;
   bool email = true, phone = false;
   String? revoked;
+  Completer<void>? identifying;
+  bool rejectProfile = false;
   @override
   Future<Grant> login(String id, String password) {
     calls++;
@@ -45,12 +52,17 @@ class FakeApi extends DriverApi {
   Future<
     ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
   >
-  perfil(String token) async => (
-    nome: 'Motorista de teste',
-    emailVerificado: email,
-    celularVerificado: phone,
-    aprovado: approved,
-  );
+  perfil(String token) async {
+    await identifying?.future;
+    if (rejectProfile) throw const DriverFailure("Sessão revogada.", 401);
+    return (
+      nome: 'Motorista de teste',
+      emailVerificado: email,
+      celularVerificado: phone,
+      aprovado: approved,
+    );
+  }
+
   @override
   Future<void> logout(String token) async {
     revoked = token;
@@ -86,7 +98,7 @@ void main() {
         RepaintBoundary(
           key: boundary,
           child: MaterialApp(
-            home: LoginPage(api: api, store: store),
+            home: DriverSession(api: api, store: store),
           ),
         ),
       );
@@ -141,7 +153,7 @@ void main() {
         RepaintBoundary(
           key: boundary,
           child: MaterialApp(
-            home: LoginPage(api: api, store: MemoryStore()),
+            home: DriverSession(api: api, store: MemoryStore()),
           ),
         ),
       );
@@ -164,7 +176,7 @@ void main() {
       expect(find.text('Credenciais inválidas.'), findsOneWidget);
       await t.tap(find.text('Esqueci minha senha'));
       await t.pumpAndSettle();
-      expect(find.byType(LoginPage), findsNothing);
+      expect(find.byType(DriverSession), findsNothing);
     });
   }
   testWidgets('sessão aprovada abre central e volta do perfil', (t) async {
@@ -174,7 +186,7 @@ void main() {
       ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
     await t.pumpWidget(
       MaterialApp(
-        home: LoginPage(api: api, store: store),
+        home: DriverSession(api: api, store: store),
       ),
     );
     await t.pumpAndSettle();
@@ -195,7 +207,7 @@ void main() {
     final store = MemoryStore();
     await tester.pumpWidget(
       MaterialApp(
-        home: LoginPage(api: api, store: store),
+        home: DriverSession(api: api, store: store),
       ),
     );
     await tester.pumpAndSettle();
@@ -230,11 +242,88 @@ void main() {
     final store = MemoryStore()..value = Grant('antigo', DateTime.utc(2020));
     await tester.pumpWidget(
       MaterialApp(
-        home: LoginPage(api: FakeApi(), store: store),
+        home: DriverSession(api: FakeApi(), store: store),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Sessão expirada'), findsOneWidget);
     expect(store.value, isNull);
+  });
+
+  testWidgets('restauração revogada limpa a credencial', (t) async {
+    final api = FakeApi()..rejectProfile = true;
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverSession(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(store.value, isNull);
+    expect(find.byType(TextField), findsNWidgets(2));
+  });
+
+  testWidgets('revalidação documental tardia não reabre a sessão expirada', (
+    t,
+  ) async {
+    final api = FakeApi();
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(minutes: 1)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverSession(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    t.widget<AccountPage>(find.byType(AccountPage)).documents();
+    await t.pump();
+    api.identifying = Completer<void>();
+    t.widget<DocumentsPage>(find.byType(DocumentsPage)).back();
+    await t.pump(const Duration(minutes: 2));
+    await t.pump();
+    expect(store.value, isNull);
+    api.approved = true;
+    api.identifying!.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(DriverCentral), findsNothing);
+    expect(find.byType(TextField), findsNWidgets(2));
+  });
+
+  testWidgets('veículos retorna à origem e documentos atualiza a aprovação', (
+    t,
+  ) async {
+    simulateAndroidMap(t);
+    final api = FakeApi()..approved = true;
+    final store = MemoryStore()
+      ..value = Grant('teste', DateTime.now().add(const Duration(hours: 1)));
+    await t.pumpWidget(
+      MaterialApp(
+        home: DriverSession(api: api, store: store),
+      ),
+    );
+    await t.pumpAndSettle();
+    t.widget<DriverCentral>(find.byType(DriverCentral)).vehicles();
+    await t.pump();
+    t.widget<VehiclesPage>(find.byType(VehiclesPage)).back();
+    await t.pump();
+    t.widget<DriverCentral>(find.byType(DriverCentral)).profile();
+    await t.pump();
+    t.widget<AccountPage>(find.byType(AccountPage)).vehicles();
+    await t.pump();
+    t.widget<VehiclesPage>(find.byType(VehiclesPage)).back();
+    await t.pump();
+    t.widget<AccountPage>(find.byType(AccountPage)).documents();
+    await t.pump();
+    api.approved = false;
+    t.widget<DocumentsPage>(find.byType(DocumentsPage)).back();
+    await t.pumpAndSettle();
+    expect(find.byType(AccountPage), findsOneWidget);
+    t.widget<AccountPage>(find.byType(AccountPage)).documents();
+    await t.pump();
+    t.widget<DocumentsPage>(find.byType(DocumentsPage)).expired();
+    await t.pumpAndSettle();
+    expect(store.value, isNull);
+    expect(find.byType(TextField), findsNWidgets(2));
   });
 }
