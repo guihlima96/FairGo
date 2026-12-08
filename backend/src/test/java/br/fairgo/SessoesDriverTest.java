@@ -55,11 +55,15 @@ class SessoesDriverTest {
     }
 
     private HttpServletRequest req(String... modos) {
+        return reqComCabecalho("FairGo-Sessao", modos);
+    }
+
+    private HttpServletRequest reqComCabecalho(String nome, String... valores) {
         return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> switch (m.getName()) {
                     case "getRemoteAddr" -> "127.0.0.1";
-                    case "getHeaders" -> "FairGo-Sessao".equals(a[0])
-                            ? Collections.enumeration(List.of(modos))
+                    case "getHeaders" -> nome.equals(a[0])
+                            ? Collections.enumeration(List.of(valores))
                             : Collections.emptyEnumeration();
                     default -> null;
                 });
@@ -97,7 +101,7 @@ class SessoesDriverTest {
         assertEquals(List.of(TokenOpaco.hash(tokenOutro)), digestsAtivos(outro));
 
         // Logout remove apenas a sessão atual.
-        api.sair("Bearer " + tokens.get(3), () -> titular.toString());
+        api.sair(reqComCabecalho("Authorization", "Bearer " + tokens.get(3)), () -> titular.toString());
         ativos = digestsAtivos(titular);
         assertEquals(2, ativos.size());
         assertFalse(ativos.contains(TokenOpaco.hash(tokens.get(3))));
@@ -164,5 +168,39 @@ class SessoesDriverTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> sessoes.renovar(renovada.renovacao()));
         assertNotNull(rotativa4.renovacao());
+    }
+
+    @Test void migracaoPreservaOrdemCronologicaEReinicializacaoEhIdempotente() {
+        // Simula banco pré-migração apenas com (digest, usuario_id, expira_em).
+        db.execute("ALTER TABLE sessoes_driver DROP COLUMN emitida_em, DROP COLUMN ultima_atividade_em");
+        String d1 = TokenOpaco.hash(TokenOpaco.gerar("drv_"));
+        String d2 = TokenOpaco.hash(TokenOpaco.gerar("drv_"));
+        String d3 = TokenOpaco.hash(TokenOpaco.gerar("drv_"));
+        db.update("INSERT INTO sessoes_driver(digest,usuario_id,expira_em) VALUES (?,?,now()+interval '2 hours')", d1, titular);
+        db.update("INSERT INTO sessoes_driver(digest,usuario_id,expira_em) VALUES (?,?,now()+interval '4 hours')", d2, titular);
+        db.update("INSERT INTO sessoes_driver(digest,usuario_id,expira_em) VALUES (?,?,now()+interval '6 hours')", d3, titular);
+
+        var populator = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("driver.sql"));
+        populator.execute(db.getDataSource());
+
+        var emitidas = db.queryForList(
+                "SELECT digest FROM sessoes_driver WHERE usuario_id=? ORDER BY emitida_em ASC",
+                String.class, titular);
+        assertEquals(List.of(d1, d2, d3), emitidas);
+
+        // Reinicialização idempotente não sobrescreve emitida_em nem ultima_atividade_em.
+        db.update("UPDATE sessoes_driver SET ultima_atividade_em=now()+interval '1 hour' WHERE digest=?", d1);
+        var antes = db.queryForMap("SELECT emitida_em,ultima_atividade_em FROM sessoes_driver WHERE digest=?", d1);
+        populator.execute(db.getDataSource());
+        var depois = db.queryForMap("SELECT emitida_em,ultima_atividade_em FROM sessoes_driver WHERE digest=?", d1);
+        assertEquals(antes, depois);
+
+        // 4º login revoga d1 (mais antiga preexistente).
+        contas(3, encoderOk()).entrar(new ContaDriver.Login(emailTitular, "s"), req());
+        var restantes = digestsAtivos(titular);
+        assertEquals(3, restantes.size());
+        assertFalse(restantes.contains(d1));
+        assertTrue(restantes.containsAll(List.of(d2, d3)));
     }
 }

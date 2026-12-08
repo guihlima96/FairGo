@@ -127,8 +127,14 @@ class ContaDriver {
 
     @DeleteMapping("/sessoes/atual")
     @ResponseStatus(NO_CONTENT)
-    public void sair(@RequestHeader("Authorization") String bearer, Principal titular) {
-        sessoes.revogar(UUID.fromString(titular.getName()), bearer.substring(7));
+    public void sair(HttpServletRequest req, Principal titular) {
+        var auths = Collections.list(req.getHeaders("Authorization"));
+        if (auths.size() != 1 || !auths.getFirst().matches("Bearer drv_[0-9a-f]{64}") || titular == null)
+            throw new ResponseStatusException(UNAUTHORIZED);
+        final UUID id;
+        try { id = UUID.fromString(titular.getName()); }
+        catch (IllegalArgumentException ex) { throw new ResponseStatusException(UNAUTHORIZED); }
+        sessoes.revogar(id, auths.getFirst().substring(7));
     }
 
     @PostMapping("/recuperacao")

@@ -61,9 +61,21 @@ DO 'BEGIN
     END IF;
 END';
 
--- SEC-002.0: a linha pai mantém a identidade e a ordem original da sessão.
-ALTER TABLE sessoes_driver ADD COLUMN IF NOT EXISTS emitida_em timestamptz NOT NULL DEFAULT now();
-ALTER TABLE sessoes_driver ADD COLUMN IF NOT EXISTS ultima_atividade_em timestamptz NOT NULL DEFAULT now();
+-- SEC-002.0 / SEC-002.0.1: a linha pai mantém a identidade e a ordem original da sessão.
+DO 'BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=''sessoes_driver'' AND column_name=''emitida_em'') THEN
+        ALTER TABLE sessoes_driver ADD COLUMN emitida_em timestamptz;
+        UPDATE sessoes_driver SET emitida_em = COALESCE(expira_em - interval ''8 hours'', clock_timestamp());
+        ALTER TABLE sessoes_driver ALTER COLUMN emitida_em SET NOT NULL;
+        ALTER TABLE sessoes_driver ALTER COLUMN emitida_em SET DEFAULT clock_timestamp();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=''sessoes_driver'' AND column_name=''ultima_atividade_em'') THEN
+        ALTER TABLE sessoes_driver ADD COLUMN ultima_atividade_em timestamptz;
+        UPDATE sessoes_driver SET ultima_atividade_em = COALESCE(emitida_em, clock_timestamp());
+        ALTER TABLE sessoes_driver ALTER COLUMN ultima_atividade_em SET NOT NULL;
+        ALTER TABLE sessoes_driver ALTER COLUMN ultima_atividade_em SET DEFAULT clock_timestamp();
+    END IF;
+END';
 CREATE TABLE IF NOT EXISTS renovacoes_driver (
     digest char(64) PRIMARY KEY,
     sessao char(64) NOT NULL REFERENCES sessoes_driver(digest) ON DELETE CASCADE,

@@ -44,6 +44,6 @@ Na base f30bf8c o login emite acesso de oito horas. A PR #60 tratou leitura SAF;
 
 ## SEC-002.0.1 — Pendências antes da ativação pública do protocolo rotativo
 
-- **AUD71-02:** definir política operacional para perda de resposta na rotação de `rfr_` (rejeição estrita com novo login vs janela curta de tolerância) antes de habilitar clientes móveis.
-- **AUD71-04:** calibrar as cotas de renovação (`120/15min` por origem e `6.000/15min` global) considerando proxy confiável, redes compartilhadas (NAT/IPv6) e contenção da chave global (`OS-06`).
-- **AUD71-05:** implantar rotina periódica de expurgo de famílias vencidas em `sessoes_driver`/`renovacoes_driver` e incluir revogação de sessões no procedimento de restauração de backup.
+- **AUD71-02 (crescimento do histórico e expurgo):** implantar rotina periódica de expurgo de famílias vencidas em `sessoes_driver`/`renovacoes_driver` e incluir revogação de sessões no procedimento de restauração de backup.
+- **AUD71-04 (contenção e calibração de cotas):** calibrar as cotas de renovação (`120/15min` por origem e `6.000/15min` global) considerando proxy confiável, redes compartilhadas (NAT/IPv6) e contenção da chave global (`OS-06`).
+- **AUD71-05 (filtro de autenticação e consistência temporal):** auditar o filtro `SegurancaDriver` quanto ao uso misto de `now()` vs `clock_timestamp()` e consistência temporal entre leitura de sessão legada e renovação rotativa (`INC-05`).

@@ -2,6 +2,7 @@ package br.fairgo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Proxy;
+import java.security.Principal;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,12 +49,36 @@ class SessoesDriverPoliticaTest {
         assertEquals(503, ex503.getStatusCode().value());
     }
 
+    @Test void logoutValidaBearerDefensivamente() {
+        var encoderSemUso = new PasswordEncoder() {
+            public String encode(CharSequence raw) { return "ficticio"; }
+            public boolean matches(CharSequence raw, String encoded) { throw new AssertionError(); }
+        };
+        var contas = new ContaDriver(null, null, encoderSemUso, null, null, null,
+                new SessoesDriver(null, null, null, 0, 0));
+        Principal titular = () -> UUID.randomUUID().toString();
+        String valido = "Bearer drv_" + "a".repeat(64);
+        for (List<String> auths : List.of(List.<String>of(), List.of("Bearer"), List.of("Bearer curta"),
+                List.of("Basic abc"), List.of(valido, valido))) {
+            var ex = assertThrows(ResponseStatusException.class,
+                    () -> contas.sair(reqHeader("Authorization", auths), titular));
+            assertEquals(401, ex.getStatusCode().value());
+        }
+        var semTitular = assertThrows(ResponseStatusException.class,
+                () -> contas.sair(reqHeader("Authorization", List.of(valido)), null));
+        assertEquals(401, semTitular.getStatusCode().value());
+    }
+
     private static HttpServletRequest req(List<String> modos) {
+        return reqHeader("FairGo-Sessao", modos);
+    }
+
+    private static HttpServletRequest reqHeader(String header, List<String> valores) {
         return (HttpServletRequest) Proxy.newProxyInstance(SessoesDriverPoliticaTest.class.getClassLoader(),
                 new Class<?>[]{HttpServletRequest.class}, (p, m, a) -> switch (m.getName()) {
                     case "getRemoteAddr" -> "127.0.0.1";
-                    case "getHeaders" -> "FairGo-Sessao".equals(a[0])
-                            ? Collections.enumeration(modos)
+                    case "getHeaders" -> header.equals(a[0])
+                            ? Collections.enumeration(valores)
                             : Collections.emptyEnumeration();
                     default -> null;
                 });
