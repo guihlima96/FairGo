@@ -235,15 +235,18 @@ final class PreviewChannel {
     }
 
     static HashMap<String, Object> render(Context context, IBinder binder, byte[] data, int page) throws Exception {
+        if (data.length > DocumentReader.MAX_BYTES) throw new IOException();
+        boolean pdf = data[0] == '%';
         try (var input = anonymousFile(context); var output = anonymousFile(context);
              var src = ParcelFileDescriptor.dup(input.getFD()); var dst = ParcelFileDescriptor.dup(output.getFD())) {
             input.write(data);
+            data = null;
             input.seek(0);
             Parcel request = Parcel.obtain(), response = Parcel.obtain();
             try {
                 request.writeInterfaceToken(PreviewService.INTERFACE);
                 request.writeInt(page);
-                request.writeInt(data[0] == '%' ? 1 : 0);
+                request.writeInt(pdf ? 1 : 0);
                 src.writeToParcel(request, 0);
                 dst.writeToParcel(request, 0);
                 if (!binder.transact(PreviewService.RENDER, request, response, 0)) throw new IOException();

@@ -1,6 +1,7 @@
 package br.fairgo.driver;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Instrumentation;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,21 +12,28 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.pdf.PdfDocument;
+import android.graphics.pdf.PdfRenderer;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Debug;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.util.Log;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.FlutterException;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.StandardMethodCodec;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -287,8 +295,7 @@ public final class PreviewInstrumentation extends Instrumentation {
             outcome.putString("preview", "passed");
             status = Activity.RESULT_OK;
         } catch (Throwable failure) {
-            String detail = failure.getMessage();
-            outcome.putString("preview", failure.getClass().getSimpleName() + (detail != null ? ":" + detail : ""));
+            outcome.putString("preview", failure.getClass().getSimpleName() + ":" + Log.getStackTraceString(failure));
         } finally {
             finish(status, outcome);
         }
@@ -347,6 +354,12 @@ public final class PreviewInstrumentation extends Instrumentation {
         var activityContext = new ActivityLikeContext(target, trackingApp);
         var messenger = new TestMessenger();
 
+        ActivityManager am = (ActivityManager) target.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) {
+            telemetry.append(";memClass=").append(am.getMemoryClass())
+                    .append("MB;largeMemClass=").append(am.getLargeMemoryClass()).append("MB");
+        }
+
         final PreviewChannel[] holder = new PreviewChannel[1];
         runOnMainSync(() -> holder[0] = new PreviewChannel(activityContext, messenger));
         PreviewChannel channel = holder[0];
@@ -357,7 +370,7 @@ public final class PreviewInstrumentation extends Instrumentation {
             byte[] singlePdf = pdf(1);
             byte[] multiPdf = pdf(2);
             byte[] maxBoundaryPdf = paddedPdf(DocumentReader.MAX_BYTES);
-            byte[] encryptedPdf = encryptedPdf();
+            byte[] encryptedPdf = encryptedPdf(trackingApp.getCacheDir());
 
             // 1-4. JPEG, high-res JPEG, single-page PDF, and multi-page PDF.
             checkChannelRender(messenger, 1, jpeg, 0, 1, Color.BLUE);
@@ -559,21 +572,122 @@ public final class PreviewInstrumentation extends Instrumentation {
         return result;
     }
 
-    private static byte[] encryptedPdf() {
-        String body = "%PDF-1.4\n"
-                + "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n"
-                + "2 0 obj<< /Type /Pages /Count 1 /Kids [3 0 R] >>endobj\n"
-                + "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>endobj\n"
-                + "4 0 obj<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <00> /U <00> >>endobj\n";
+    private static byte[] encryptedPdf(File cacheDir) throws IOException {
+        byte[] paddedPwd = {
+                0x70, 0x61, 0x73, 0x73, 0x28, (byte) 0xBF, 0x4E, 0x5E,
+                0x4E, 0x75, (byte) 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56,
+                (byte) 0xFF, (byte) 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00, (byte) 0xB6,
+                (byte) 0xD0, 0x68, 0x3E, (byte) 0x80, 0x2F, 0x0C, (byte) 0xA9, (byte) 0xFE
+        };
+        byte[] defaultPadding = {
+                0x28, (byte) 0xBF, 0x4E, 0x5E, 0x4E, 0x75, (byte) 0x8A, 0x41,
+                0x64, 0x00, 0x4E, 0x56, (byte) 0xFF, (byte) 0xFA, 0x01, 0x08,
+                0x2E, 0x2E, 0x00, (byte) 0xB6, (byte) 0xD0, 0x68, 0x3E, (byte) 0x80,
+                0x2F, 0x0C, (byte) 0xA9, (byte) 0xFE, 0x64, 0x53, 0x69, 0x7A
+        };
+        byte[] fileId = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+        byte[] oEntry;
+        byte[] uEntry;
+        try {
+            MessageDigest md5 = MessageDigest.getInstance("MD5");
+            byte[] ownerHash = md5.digest(paddedPwd);
+            for (int i = 0; i < 50; i++) ownerHash = md5.digest(ownerHash);
+            oEntry = Arrays.copyOf(defaultPadding, 32);
+            for (int i = 0; i < 20; i++) {
+                byte[] key = new byte[16];
+                for (int k = 0; k < 16; k++) key[k] = (byte) (ownerHash[k] ^ i);
+                oEntry = rc4(key, oEntry);
+            }
+            md5.reset();
+            md5.update(paddedPwd);
+            md5.update(oEntry);
+            md5.update(new byte[]{(byte) 0xFC, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+            md5.update(fileId);
+            byte[] encKey = md5.digest();
+            for (int i = 0; i < 50; i++) {
+                md5.reset();
+                md5.update(encKey, 0, 16);
+                encKey = md5.digest();
+            }
+            md5.reset();
+            md5.update(defaultPadding);
+            md5.update(fileId);
+            byte[] uHalf = rc4(Arrays.copyOf(encKey, 16), md5.digest());
+            for (int i = 1; i <= 19; i++) {
+                byte[] key = new byte[16];
+                for (int k = 0; k < 16; k++) key[k] = (byte) (encKey[k] ^ i);
+                uHalf = rc4(key, uHalf);
+            }
+            uEntry = new byte[32];
+            System.arraycopy(uHalf, 0, uEntry, 0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+
+        StringBuilder body = new StringBuilder("%PDF-1.4\n");
+        body.append("1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n");
+        body.append("2 0 obj<< /Type /Pages /Count 1 /Kids [3 0 R] >>endobj\n");
+        body.append("3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>endobj\n");
+        body.append("4 0 obj<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <")
+                .append(toHex(oEntry)).append("> /U <").append(toHex(uEntry)).append("> >>endobj\n");
         int o1 = body.indexOf("1 0 obj");
         int o2 = body.indexOf("2 0 obj");
         int o3 = body.indexOf("3 0 obj");
         int o4 = body.indexOf("4 0 obj");
         int xref = body.length();
-        String full = body + "xref\n0 5\n0000000000 65535 f \n"
-                + String.format("%010d 00000 n \n%010d 00000 n \n%010d 00000 n \n%010d 00000 n \n", o1, o2, o3, o4)
-                + "trailer<< /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
-        return full.getBytes(StandardCharsets.US_ASCII);
+        body.append("xref\n0 5\n0000000000 65535 f \n")
+                .append(String.format("%010d 00000 n \n%010d 00000 n \n%010d 00000 n \n%010d 00000 n \n", o1, o2, o3, o4))
+                .append("trailer<< /Size 5 /Root 1 0 R /Encrypt 4 0 R /ID [<")
+                .append(toHex(fileId)).append("><").append(toHex(fileId)).append(">] >>\nstartxref\n")
+                .append(xref).append("\n%%EOF\n");
+        byte[] pdfBytes = body.toString().getBytes(StandardCharsets.US_ASCII);
+
+        // Prove Android PdfRenderer recognizes this synthetic sample as password-protected (SecurityException), not malformed.
+        File probe = File.createTempFile("enc-probe-", ".pdf", cacheDir);
+        try {
+            try (var out = new FileOutputStream(probe)) {
+                out.write(pdfBytes);
+            }
+            try (var pfd = ParcelFileDescriptor.open(probe, ParcelFileDescriptor.MODE_READ_ONLY);
+                 var renderer = new PdfRenderer(pfd)) {
+                throw new AssertionError("encrypted-pdf-opened");
+            } catch (SecurityException expected) {
+                // Expected: genuine password-protected PDF rejected with SecurityException.
+            }
+        } finally {
+            probe.delete();
+        }
+        return pdfBytes;
+    }
+
+    private static byte[] rc4(byte[] key, byte[] input) {
+        int[] s = new int[256];
+        for (int i = 0; i < 256; i++) s[i] = i;
+        int j = 0;
+        for (int i = 0; i < 256; i++) {
+            j = (j + s[i] + (key[i % key.length] & 0xFF)) & 0xFF;
+            int tmp = s[i];
+            s[i] = s[j];
+            s[j] = tmp;
+        }
+        byte[] out = new byte[input.length];
+        int i = 0;
+        j = 0;
+        for (int k = 0; k < input.length; k++) {
+            i = (i + 1) & 0xFF;
+            j = (j + s[i]) & 0xFF;
+            int tmp = s[i];
+            s[i] = s[j];
+            s[j] = tmp;
+            out[k] = (byte) (input[k] ^ s[(s[i] + s[j]) & 0xFF]);
+        }
+        return out;
+    }
+
+    private static String toHex(byte[] bytes) {
+        var sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) sb.append(String.format("%02x", b & 0xFF));
+        return sb.toString();
     }
 
     private void checkInvariants(ActivityLikeContext activityContext, TrackingAppContext trackingApp,
