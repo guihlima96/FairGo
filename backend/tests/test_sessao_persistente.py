@@ -1,0 +1,117 @@
+"""SEC-002.0: HTTP real, PostgreSQL descartável e duas inicializações do JAR."""
+import base64
+import secrets
+import concurrent.futures
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+
+from test_driver import cadastro
+from test_validacao import sql
+
+BASE = "http://127.0.0.1:18085"
+
+def http(method, path, data=None, authorization=None, rotate=False):
+    headers = {"Content-Type": "application/json"}
+    if authorization:
+        headers["Authorization"] = authorization
+    if rotate:
+        headers["FairGo-Sessao"] = "rotativa"
+    request = urllib.request.Request(BASE + "/api/driver/" + path,
+            json.dumps(data).encode() if data is not None else None, headers, method=method)
+    try:
+        response = urllib.request.urlopen(request, timeout=15)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        body = response.read()
+        return response.status, json.loads(body) if body else {}
+
+@contextmanager
+def server(env):
+    jar, = pathlib.Path("target").glob("backend-*.jar")
+    with subprocess.Popen(["java", "-jar", str(jar), "--server.address=127.0.0.1", "--server.port=18085",
+            "--fairgo.sessao.acesso-segundos=900", "--fairgo.sessao.renovacao-dias=30"], env=env) as proc:
+        try:
+            for _ in range(90):
+                if proc.poll() is not None:
+                    raise RuntimeError("Falha na inicialização do JAR")
+                try:
+                    if http("GET", "me")[0] == 401:
+                        break
+                except urllib.error.URLError:
+                    pass
+                time.sleep(0.5)
+            else:
+                raise RuntimeError("Servidor indisponível")
+            yield
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+class Persistencia(unittest.TestCase):
+    def test_ciclo(self):
+        self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
+        env = dict(os.environ, FAIRGO_DOCUMENT_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+        sql("DELETE FROM limites_driver")
+        def login(user, persistent=True):
+            status, pair = http("POST", "sessoes", {"identificador":user["email"], "senha":user["senha"]}, rotate=persistent)
+            self.assertEqual(status, 200)
+            return pair
+        def refresh(pair):
+            return http("POST", "sessoes/renovacao", authorization="Refresh " + pair["renovacao"])
+        def me(pair):
+            return http("GET", "me", authorization="Bearer " + pair["token"])[0]
+        with server(env):
+            a,b = cadastro(),cadastro()
+            for u in (a,b):
+                self.assertEqual(http("POST","contas",u)[0],201)
+            legacy = login(a,False)
+            self.assertEqual(set(legacy), {"token","expiraEm"})
+            first, other = login(a), login(b)
+            self.assertEqual(me(first),200)
+        with server(env):
+            self.assertEqual(me(first),200)
+            digest = hashlib.sha256(first["token"].encode()).hexdigest()
+            sql(f"UPDATE renovacoes_driver SET acesso_ate=now() WHERE acesso='{digest}'")
+            self.assertEqual(me(first),401)
+            status, pair = refresh(first)
+            self.assertEqual(status,200)
+            self.assertEqual(me(pair),200)
+            self.assertEqual(refresh(first)[0],401)
+            self.assertEqual(me(pair),401)
+            self.assertEqual(me(other),200)
+            self.assertEqual(me(legacy),200)
+            pair = login(a)
+            barrier = threading.Barrier(2)
+            def race():
+                barrier.wait(timeout=10)
+                return refresh(pair)
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                futures = [pool.submit(race) for _ in range(2)]
+                results = [f.result(timeout=20) for f in futures]
+            self.assertEqual(sorted(r[0] for r in results),[200,401])
+            winner = next(r[1] for r in results if r[0]==200)
+            self.assertEqual(me(winner),401)
+            sessions = [login(a) for _ in range(3)]
+            self.assertEqual(me(legacy),401)
+            status,new = refresh(sessions[0])
+            self.assertEqual(status,200)
+            self.assertTrue(all(me(s)==200 for s in sessions[1:]))
+            self.assertEqual(http("DELETE","sessoes/atual",authorization="Bearer "+new["token"])[0],204)
+            self.assertEqual(refresh(new)[0],401)
+            self.assertEqual(me(other),200)
+
+if __name__ == "__main__":
+    unittest.main()

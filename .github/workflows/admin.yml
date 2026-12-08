@@ -67,6 +67,8 @@ jobs:
             sleep 1
           done
           PYTHONPATH=tests python3 -m unittest test_driver_documentos.DocumentosDriver.test_crlv_assistido -v
+      - name: Testar rotação de credenciais e reinício do backend
+        run: python3 tests/test_sessao_persistente.py
       - name: Ensaiar migração territorial em bancos descartáveis
         run: |
           for rodada in {1..20}; do

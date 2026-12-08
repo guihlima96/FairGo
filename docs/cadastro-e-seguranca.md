@@ -70,3 +70,7 @@ O FAIRGO deverá:
 ## DOC-001.2 — CRLV-e em homologação interna
 
 Homologação sintética (desativada por padrão) com extração assistida de placa e ano de fabricação. O motorista confere os dados antes de cadastrar a placa, salvar a ficha técnica sem edições pendentes e confirmar o anexo. O fluxo manual legado de envio documental permanece ativo e independente do extrator, portanto a presença de revisão de CRLV anexada não indica que o documento tenha passado por extração automática. Autenticidade, licenciamento e aprovação administrativa continuam independentes. O exercício do documento não fornece validade.
+
+## SEC-002.0
+
+O contrato de sessão rotativa, as cotas e as decisões de ativação estão em [Arquitetura](arquitetura.md#sec-0020--sessão-persistente-driver). O acesso do aplicativo atual continua com expiração de oito horas. A adesão futura depende de armazenamento protegido do par, renovação coordenada e tratamento de resposta perdida. O logout ou a recuperação revogam também as credenciais de renovação correspondentes.

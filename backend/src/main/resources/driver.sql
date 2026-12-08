@@ -60,3 +60,15 @@ DO 'BEGIN
         FOR EACH ROW WHEN (OLD.email IS DISTINCT FROM NEW.email) EXECUTE FUNCTION desverificar_email_alterado();
     END IF;
 END';
+
+-- SEC-002.0: a linha pai mantém a identidade e a ordem original da sessão.
+CREATE TABLE IF NOT EXISTS renovacoes_driver (
+    digest char(64) PRIMARY KEY,
+    sessao char(64) NOT NULL REFERENCES sessoes_driver(digest) ON DELETE CASCADE,
+    acesso char(64) NOT NULL UNIQUE,
+    acesso_ate timestamptz NOT NULL,
+    renovacao_ate timestamptz NOT NULL,
+    atual boolean NOT NULL
+);
+CREATE INDEX IF NOT EXISTS renovacoes_driver_sessao ON renovacoes_driver(sessao);
+CREATE UNIQUE INDEX IF NOT EXISTS renovacoes_driver_atual ON renovacoes_driver(sessao) WHERE atual;

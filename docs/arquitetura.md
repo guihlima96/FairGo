@@ -248,3 +248,24 @@ A reavaliação completa das PRs #37 a #57, reconciliação dos 37 achados da [`
 A rota Entrar monta DriverSession, que restaura a credencial com SessionStore, consulta o perfil via DriverApi e controla expiração, retomada e encerramento. LoginPage apresenta o formulário e descarta seus controladores. A geração da sessão invalida consultas de identificação em andamento quando ocorre expiração, logout ou descarte.
 
 Após identificação, a aprovação recebida da API abre a Central. Os demais motoristas veem Minha conta. Veículos conserva a origem (Central ou Minha conta). Ao voltar de Documentos, o aplicativo consulta novamente o perfil antes de permitir acesso à Central. Um HTTP 401 comunicado por uma tela autenticada encerra a sessão correspondente.
+
+## SEC-002.0 — Sessão persistente Driver
+
+A sessão representa um login em um dispositivo. A credencial de acesso autoriza chamadas à API. A credencial de renovação permite trocar o par de credenciais da mesma sessão. A disponibilidade para corridas é independente dos três conceitos.
+
+O login em ContaDriver continua responsável pela prova de senha, cotas e reconferência do hash sob bloqueio da conta. SessoesDriver emite a sessão na mesma transação. RenovacaoSessaoDriver recebe a renovação e aplica cotas. A separação permite extrair futuramente a orquestração de login (ARQ-803.3) preservando esse limite transacional.
+
+O login convencional conserva o JSON e as oito horas da versão instalada. O protocolo optativo usa o cabeçalho FairGo-Sessao com valor rotativa no mesmo POST /api/driver/sessoes. A resposta acrescenta renovacao e renovacaoExpiraEm a token e expiraEm. POST /api/driver/sessoes/renovacao recebe Authorization com esquema Refresh e a credencial de renovação; devolve 200 com o novo par. Acesso às rotas protegidas continua usando Bearer. Respostas de segurança usam 401 para credencial inválida e 429 por cota. Uma solicitação do protocolo rotativo com prazos desativados recebe 503.
+
+A migração aditiva em driver.sql conserva sessoes_driver como tabela pai. Sessões novas do protocolo rotativo têm uma chave opaca interna cujo valor original é descartado. A tabela renovacoes_driver guarda SHA-256 de segredos aleatórios de 256 bits, vencimentos e indicador de versão atual. O índice parcial permite um único par ativo por sessão. O filtro verifica o digest de acesso vigente e seus prazos a cada requisição. A coluna expira_em do pai preserva a ordenação original usada para a cota de dispositivos. A validade do acesso rotativo vem da linha filha. Logout, recuperação e remoção por limite de dispositivos excluem o pai e todas as versões em cascata.
+
+Login, rotação e revogação serializam pela conta no PostgreSQL. Uma rotação gera um novo acesso e uma nova renovação, invalida o par anterior e conserva a posição entre dispositivos. A apresentação posterior de uma renovação consumida revoga a família inteira. Em concorrência, uma chamada pode receber 200 e a outra 401; depois de ambas terminarem, o par retornado também está revogado. Para a integração futura, coordenar uma única renovação por dispositivo, gravar o par de forma atômica no armazenamento protegido e exigir novo login quando o resultado for desconhecido. Resposta perdida não dá direito a recuperar o par por repetição. Uma família órfã pode ser removida pela cota de dispositivos ou pela redefinição de senha.
+
+Implantação: aplicar o SQL aditivo e atualizar todas as instâncias com o protocolo desativado. Confirmar privilégios de leitura e escrita na tabela filha. Só habilitar depois da aprovação dos prazos e de uma versão de cliente preparada. Na reversão após uso real, desativar novas emissões/renovações, revogar controladamente as famílias rotativas e manter sessões legadas e estrutura aditiva. Instâncias antigas não devem coexistir com emissão rotativa habilitada.
+
+### Decisões para o responsável e a auditoria Gemini 4 Carbon
+
+- Padrão de entrega: fairgo.sessao.acesso-segundos=0 e fairgo.sessao.renovacao-dias=0. Os dois valores positivos habilitam o protocolo. Proposta para avaliação: acesso de 15 minutos e renovação por 30 dias desde a última rotação. Uso continuado permite renovações sucessivas sem prazo absoluto da sessão. Nenhum prazo representa jornada.
+- Avaliar rejeição estrita após resposta perdida e impacto de um novo login. Preservar a impossibilidade de recuperar uma credencial já entregue usando a anterior.
+- Calibrar 120 pedidos por origem e 6.000 globais a cada 15 minutos em PostgreSQL. As cotas consideram a origem da conexão. Dimensionar redes compartilhadas, contenção e crescimento da tabela histórica. Planejar expurgo periódico das famílias vencidas; hoje há limpeza no login da conta e exclusão em cascata na revogação.
+- Auditar concorrência, filtros, privacidade dos registros de infraestrutura e restauração de backup. Restaurar um backup pode reintroduzir credenciais revogadas; prever revogação das sessões restauradas no procedimento operacional.

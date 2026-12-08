@@ -44,7 +44,7 @@ class SessoesDriverTest {
             @Override void sucesso(Login reserva) {}
         };
         return new ContaDriver(db, tx, encoder, rec, tentativas, null,
-                new LimiteSessoes(db, new PoliticaSessao(maxSessoes)));
+                new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(maxSessoes)), 900, 30));
     }
 
     private static PasswordEncoder encoderOk() {

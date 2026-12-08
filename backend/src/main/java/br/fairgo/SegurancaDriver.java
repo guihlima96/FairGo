@@ -41,7 +41,10 @@ class SegurancaDriver {
                     var ids = db.queryForList("""
                             SELECT usuario_id FROM sessoes_driver
                             WHERE digest=? AND expira_em > now()
-                            """, UUID.class, TokenOpaco.hash(auth.substring(7)));
+                            UNION ALL
+                            SELECT s.usuario_id FROM renovacoes_driver r JOIN sessoes_driver s ON s.digest=r.sessao
+                            WHERE r.acesso=? AND r.atual AND r.acesso_ate > now() AND r.renovacao_ate > now()
+                            """, UUID.class, TokenOpaco.hash(auth.substring(7)), TokenOpaco.hash(auth.substring(7)));
                     if (!ids.isEmpty()) {
                         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                                 ids.get(0), null, List.of(new SimpleGrantedAuthority("ROLE_DRIVER"))));
@@ -56,7 +59,7 @@ class SegurancaDriver {
                 .addFilterBefore(bearer, AnonymousAuthenticationFilter.class)
                 .exceptionHandling(c -> c.authenticationEntryPoint((req,res,e) -> res.setStatus(401)))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.POST, "/api/driver/contas",
-                        "/api/driver/sessoes", "/api/driver/recuperacao", "/api/driver/recuperacao/confirmacao").permitAll()
+                        "/api/driver/sessoes", "/api/driver/sessoes/renovacao", "/api/driver/recuperacao", "/api/driver/recuperacao/confirmacao").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/driver/veiculos", "/api/driver/veiculos/crlv/analise",
                                 "/api/driver/me/verificacoes/*/solicitacoes",
                                 "/api/driver/me/verificacoes/*/confirmacao").hasRole("DRIVER")

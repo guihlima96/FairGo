@@ -73,3 +73,7 @@ Os pontos acima são uma lista de pendências, não propostas adotadas.
 - [Regras de cancelamento](docs/regras-de-cancelamento.md)
 - [Cadastro e segurança](docs/cadastro-e-seguranca.md)
 - [Conformidade regulatória de São José dos Campos](docs/compliance/README.md)
+
+## Diretrizes de disponibilidade do motorista
+
+A autenticação independe da disponibilidade operacional. O limite aprovado é de 12 horas ONLINE por dia, acumuladas entre períodos de atividade. OFFLINE interrompe a contagem. O reconhecimento facial está previsto no primeiro acesso ONLINE do dia e após as 22 horas. Jornada e biometria serão implementadas em entregas futuras, após definição de fuso, virada diária, repetição da verificação após as 22 horas, privacidade e tratamento de falhas. Alcançar o limite de jornada afeta a disponibilidade e preserva a sessão autenticada.
