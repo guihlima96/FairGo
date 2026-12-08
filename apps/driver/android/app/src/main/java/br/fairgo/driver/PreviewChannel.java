@@ -94,7 +94,7 @@ final class PreviewChannel {
 
     private final class Job implements ServiceConnection {
         final int id, page;
-        final byte[] data;
+        private volatile byte[] data;
         private final AtomicBoolean slotReleased = new AtomicBoolean(false);
         private MethodChannel.Result reply;
         private boolean bound, workerScheduled;
@@ -173,13 +173,16 @@ final class PreviewChannel {
             try {
                 IO.execute(() -> {
                     HashMap<String, Object> result = null;
+                    byte[] payload = data;
+                    data = null;
                     try {
-                        if (!closed) {
-                            result = render(appContext, binder, data, page);
+                        if (!closed && payload != null) {
+                            result = render(appContext, binder, payload, page);
                         }
                     } catch (Exception ignored) {
                         // Provider and parser diagnostics can contain document data.
                     } finally {
+                        payload = null;
                         releaseSlot();
                     }
                     HashMap<String, Object> completed = result;
@@ -198,6 +201,7 @@ final class PreviewChannel {
             }
             if (closed) return;
             closed = true;
+            data = null;
             if (active == this) {
                 active = null;
             }
