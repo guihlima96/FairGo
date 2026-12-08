@@ -242,3 +242,9 @@ MAP-001.1 (estudo e PoC isolada): o [estudo técnico cartográfico](estudo-carto
 ## ARQ-803.0.1 — Reavaliação arquitetural (base `69764dd`, pós-PR #57)
 
 A reavaliação completa das PRs #37 a #57, reconciliação dos 37 achados da [`AUD-001.0`](auditoria/AUD-001.0.md) (+ 3 novos achados `NOV-01`–`NOV-03`), catálogo atualizado de reutilização, revisão de acoplamentos no backend/Flutter, fronteiras do **MapLibre Native** (`MAP-001.2`), preparativos para tempo real/OSRM/despacho e roadmap incremental estão consolidados em [ARQ-803.0.1](arq-803-0-1-reavaliacao.md).
+
+## Navegação autenticada do Driver (ARQ-FLT-001.1)
+
+A rota Entrar monta DriverSession, que restaura a credencial com SessionStore, consulta o perfil via DriverApi e controla expiração, retomada e encerramento. LoginPage apresenta o formulário e descarta seus controladores. A geração da sessão invalida consultas de identificação em andamento quando ocorre expiração, logout ou descarte.
+
+Após identificação, a aprovação recebida da API abre a Central. Os demais motoristas veem Minha conta. Veículos conserva a origem (Central ou Minha conta). Ao voltar de Documentos, o aplicativo consulta novamente o perfil antes de permitir acesso à Central. Um HTTP 401 comunicado por uma tela autenticada encerra a sessão correspondente.

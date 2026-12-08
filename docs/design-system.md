@@ -85,6 +85,6 @@ Lista, cadastro de placa e detalhe acompanham o tema do sistema e reutilizam o c
 
 ## UI-004.4 · Boas-vindas
 
-A tela inicial acompanha a aparência do sistema. A marca vertical usa o mesmo símbolo em fita e wordmark dos cabeçalhos horizontais. O conteúdo fica centralizado e permite rolagem em telas menores ou com fonte ampliada. Entrar e Criar conta mantêm as rotas existentes. A homologação física desta tela no S10e permanece pendente.
+A tela inicial acompanha a aparência do sistema. A marca vertical usa o mesmo símbolo em fita e wordmark dos cabeçalhos horizontais. O conteúdo fica centralizado e permite rolagem em telas menores ou com fonte ampliada. Entrar e Criar conta mantêm as rotas existentes. O responsável homologou a PR #68 no Galaxy S10e (Android API 29), com 13/13 cenários aprovados, sem ressalvas.
 
-Referências aprovadas: [diurna](https://chatgpt.com/library?file_id=libfile_657c3dcea2d881919c18fcdb215e09e1&account_id=personal) e [noturna](https://chatgpt.com/library?file_id=libfile_66c46a2c3e648191a76da51e0df7b5bc&account_id=personal).
+Referências aprovadas: [diurna](https://chatgpt.com/library?file_id=libfile_66c46a2c3e648191a76da51e0df7b5bc&account_id=personal) e [noturna](https://chatgpt.com/library?file_id=libfile_657c3dcea2d881919c18fcdb215e09e1&account_id=personal).

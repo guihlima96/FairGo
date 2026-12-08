@@ -121,12 +121,12 @@ Sem implementar OSRM, PostGIS ou WebSocket nesta etapa, o monólito modular deve
 | `ACP-01` | Vigente | 35 classes no pacote raiz `br.fairgo` com SQL/transação em `@RestController`. | Alta | `ARQ-803.3`–`803.5` | Modularizar em subpacotes após extrações `ARQ-803`. |
 | `ACP-02` | Vigente | `CadastroCompartilhado.Alvo` expõe nomes físicos de tabelas e colunas. | Média | `ACP-01` | Encapsular mapeamento em repositório interno. |
 | `ACP-03` | Vigente | `CadastroVeiculoDriver` injeta diretamente o controlador `AnaliseCrlvDriver`. | Média | `ARQ-803.5` | Extrair estado/serviço de disponibilidade para `ARQ-803.5`. |
-| `ACP-04` | Vigente | `DriverApi`, `LoginPage` e `VehiclesPage` concentram HTTP, flags de rota e UI. | Média | `VUL-06` | Refatorar em `refactor/flutter-desacoplamento`. |
+| `ACP-04` | Parcial em ARQ-FLT-001.1 (navegação e sessão extraídas de LoginPage; DriverApi e VehiclesPage pendentes) | `DriverApi`, `LoginPage` e `VehiclesPage` concentram HTTP, flags de rota e UI. | Média | `VUL-06` | Refatorar em `refactor/flutter-desacoplamento`. |
 | `ACP-05` | Vigente | Dependência circular `ProcessoPdf <-> PdfSeguro` em `br.fairgo.documentos`. | Média | `ARQ-803.4` | Mover exceções/contrato para `ProcessoPdf` em `ARQ-803.4`. |
 | `TST-01` | Vigente | Sem testes `MockMvc`/Spring Security no Maven; skips sem `PGDATABASE=*_test`. | Alta | `GOV-02` | Adicionar suíte `MockMvc` compatível com Java 25. |
 | `TST-02` | Vigente | Sem aferição de cobertura (JaCoCo / `flutter test --coverage`) no CI. | Média | `GOV-02` | Avaliar JaCoCo compatível com classfile 69 e cobertura Flutter. |
 | `TST-03` | Vigente | Ramos críticos do backend sem cobertura unitária/integrada direta. | Média | `TST-01` | Cobrir ramos de erro e concorrência junto às PRs corretivas. |
-| `TST-04` | Vigente | Lacunas em `SessionStore`, `DriverApi.perfil`, `LoginPage` e `VehiclesPage`. | Média | `VUL-06`, `ACP-04` | Ampliar testes unitários/widget no Flutter. |
+| `TST-04` | Parcial em ARQ-FLT-001.1 (ciclo de vida da sessão; demais lacunas pendentes) | Lacunas em `SessionStore`, `DriverApi.perfil`, `LoginPage` e `VehiclesPage`. | Média | `VUL-06`, `ACP-04` | Ampliar testes unitários/widget no Flutter. |
 | `TST-05` | Vigente | Esperas acopladas a `setInterval` de 15s e cenários faltantes em `test_painel.py`. | **Alta** | `NOV-01` | Corrigir sincronização determinística em `fix/nov-01-ci-admin-selenium`. |
 | `GOV-01` | Parcialmente resolvido | Frase histórica corrigida na PR #43; resta `.vscode/settings.json` versionado. | Baixa | `INC-06` | Remover em `chore/ci-sha-higiene`. |
 | `GOV-02` | Parcialmente resolvido | Coexistência JDK 25 / JDK 17 documentada; falta validação de ferramentas Java 25. | Média | `TST-01`, `TST-02` | Validar ArchUnit/JaCoCo/Mockito em runner Temurin 25. |
