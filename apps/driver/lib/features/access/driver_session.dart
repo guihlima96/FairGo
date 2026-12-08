@@ -39,7 +39,8 @@ class _DriverSessionState extends State<DriverSession>
   bool verified = false;
   _Destination destination = _Destination.account;
   bool phoneVerified = false;
-  bool approved = false;
+  DriverApproval? approval;
+  bool get approved => approval == DriverApproval.approved;
   bool needsRefresh = false;
   int profileRequest = 0;
 
@@ -51,11 +52,12 @@ class _DriverSessionState extends State<DriverSession>
       final profile = await widget.api.perfil(saved.token);
       if (!current()) return;
       setState(() {
-        final changed = approved != profile.aprovado;
+        final changed =
+            approved != (profile.approval == DriverApproval.approved);
         name = profile.nome;
         verified = profile.emailVerificado;
         phoneVerified = profile.celularVerificado;
-        approved = profile.aprovado;
+        approval = profile.approval;
         needsRefresh = false;
         if (initial || changed) {
           destination = approved ? _Destination.central : _Destination.account;
@@ -72,6 +74,7 @@ class _DriverSessionState extends State<DriverSession>
       rethrow;
     }
   }
+
   Grant? grant;
   Timer? timer;
 
@@ -111,7 +114,7 @@ class _DriverSessionState extends State<DriverSession>
     needsRefresh = false;
     name = null;
     grant = null;
-    approved = false;
+    approval = null;
     destination = _Destination.account;
     await widget.store.clear();
   }

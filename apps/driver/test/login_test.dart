@@ -55,7 +55,12 @@ class FakeApi extends DriverApi {
 
   @override
   Future<
-    ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
+    ({
+      String nome,
+      bool emailVerificado,
+      bool celularVerificado,
+      DriverApproval approval,
+    })
   >
   perfil(String token) async {
     await identifying?.future;
@@ -65,7 +70,7 @@ class FakeApi extends DriverApi {
       nome: 'Motorista de teste',
       emailVerificado: email,
       celularVerificado: phone,
-      aprovado: approved,
+      approval: approved ? DriverApproval.approved : DriverApproval.pending,
     );
   }
 

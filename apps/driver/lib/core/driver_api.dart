@@ -29,6 +29,8 @@ class Grant {
   };
 }
 
+enum DriverApproval { pending, approved, rejected }
+
 class DriverApi {
   DriverApi(
     this.config, {
@@ -378,7 +380,12 @@ class DriverApi {
     ),
   );
   Future<
-    ({String nome, bool emailVerificado, bool celularVerificado, bool aprovado})
+    ({
+      String nome,
+      bool emailVerificado,
+      bool celularVerificado,
+      DriverApproval approval,
+    })
   >
   perfil(String token) async {
     final data = await _request(
@@ -395,7 +402,12 @@ class DriverApi {
     }
     return (
       nome: data['nome'] as String,
-      aprovado: data['situacao'] == 'APROVADO',
+      approval: switch (data['situacao']) {
+        'APROVADO' => DriverApproval.approved,
+        'PENDENTE' => DriverApproval.pending,
+        'REJEITADO' => DriverApproval.rejected,
+        _ => throw const DriverFailure('Perfil indispon\u00edvel.'),
+      },
       celularVerificado: data['celularVerificado'] as bool,
       emailVerificado: data['emailVerificado'] as bool,
     );
