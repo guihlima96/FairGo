@@ -280,3 +280,13 @@ Implantação: aplicar o SQL aditivo e atualizar todas as instâncias com o prot
   - `AUD71-02`: crescimento do histórico em `sessoes_driver` / `renovacoes_driver` e necessidade de expurgo periódico automatizado das famílias vencidas (além de revogação após restauração de backup).
   - `AUD71-04`: contenção e calibração de cotas de renovação (`120/15min` por origem e `6.000/15min` global) em redes compartilhadas (NAT/proxy) e chave global.
   - `AUD71-05`: filtro de autenticação (`SegurancaDriver`) e consistência temporal entre `now()`, `clock_timestamp()` e validação de prazos no filtro.
+
+## SEC-002.0.2 — Retenção e expurgo seguro de sessões (`AUD71-02`)
+
+- **Política de retenção:**
+  - *Sessões legadas vencidas* (`expira_em <= clock_timestamp()` sem linhas em `renovacoes_driver`) e *famílias rotativas vencidas* (sem linha `atual=true` com `renovacao_ate > clock_timestamp()`) são removidas de `sessoes_driver`, acionando `ON DELETE CASCADE` em `renovacoes_driver`.
+  - *Famílias rotativas ativas* e *todas as suas credenciais consumidas (`atual=false`)* são preservadas integralmente enquanto a família permanecer válida, garantindo a detecção de reutilização.
+  - *Sessões revogadas* (logout, recuperação, limite de dispositivos ou reutilização) já são removidas imediatamente em cascata.
+- **Execução segura e índices (`ExpurgoSessoesDriver`):** consulta índices específicos (`sessoes_driver_expira` e índice parcial `renovacoes_driver_expira`) em lotes limitados (`fairgo.sessao.expurgo.lote=200`, `intervalo-segundos=300`, até 50 lotes por ciclo), revalidando a elegibilidade dentro da transação com `FOR UPDATE OF s2, c SKIP LOCKED` na mesma ordem de bloqueio das operações de login/renovação/logout, evitando deadlocks e conflitos entre múltiplas réplicas.
+- **Observabilidade:** `MetricasExpurgoSessoes` (`br.fairgo:type=ExpurgoSessoesDriver`) expõe contadores agregados de execuções, falhas, sessões removidas, último lote e tempo em nanossegundos, sem tokens ou digests.
+- **Restauração de backup:** após restaurar um backup de produção, executar revogação controlada das sessões ativas (`DELETE FROM sessoes_driver;` antes de reabrir o tráfego) para impedir reintrodução de tokens já revogados ou consumidos.

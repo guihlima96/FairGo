@@ -86,3 +86,5 @@ CREATE TABLE IF NOT EXISTS renovacoes_driver (
 );
 CREATE INDEX IF NOT EXISTS renovacoes_driver_sessao ON renovacoes_driver(sessao);
 CREATE UNIQUE INDEX IF NOT EXISTS renovacoes_driver_atual ON renovacoes_driver(sessao) WHERE atual;
+CREATE INDEX IF NOT EXISTS sessoes_driver_expira ON sessoes_driver(expira_em);
+CREATE INDEX IF NOT EXISTS renovacoes_driver_expira ON renovacoes_driver(renovacao_ate) WHERE atual;

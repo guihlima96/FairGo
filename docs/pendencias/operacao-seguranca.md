@@ -44,6 +44,6 @@ Na base f30bf8c o login emite acesso de oito horas. A PR #60 tratou leitura SAF;
 
 ## SEC-002.0.1 — Pendências antes da ativação pública do protocolo rotativo
 
-- **AUD71-02 (crescimento do histórico e expurgo):** implantar rotina periódica de expurgo de famílias vencidas em `sessoes_driver`/`renovacoes_driver` e incluir revogação de sessões no procedimento de restauração de backup.
+- **AUD71-02 (crescimento do histórico e expurgo):** mitigado em código na PR #74 (`SEC-002.0.2`) com `ExpurgoSessoesDriver` em lotes configuráveis (`SKIP LOCKED`), índices específicos, preservação de `atual=false` em famílias ativas e métricas JMX `br.fairgo:type=ExpurgoSessoesDriver`. Pendentes calibração de lote/frequência em carga e aprovação do procedimento operacional de revogação após restauração de backup.
 - **AUD71-04 (contenção e calibração de cotas):** calibrar as cotas de renovação (`120/15min` por origem e `6.000/15min` global) considerando proxy confiável, redes compartilhadas (NAT/IPv6) e contenção da chave global (`OS-06`).
 - **AUD71-05 (filtro de autenticação e consistência temporal):** auditar o filtro `SegurancaDriver` quanto ao uso misto de `now()` vs `clock_timestamp()` e consistência temporal entre leitura de sessão legada e renovação rotativa (`INC-05`).
