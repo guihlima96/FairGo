@@ -1,13 +1,16 @@
 package br.fairgo;
 
+import java.lang.management.ManagementFactory;
 import java.util.HashMap;
 import java.util.Map;
+import javax.management.ObjectName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeansException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.validation.BindValidationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.EnableMBeanExport;
 import org.springframework.core.env.MapPropertySource;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,14 +53,22 @@ class PoliticaExpurgoSessoesTest {
         }
     }
 
-    @Test void metricasRegistramExecucoesEFalhas() {
-        var m = new MetricasExpurgoSessoes();
-        m.registrarExecucao(12, 500_000L);
-        m.registrarFalha(200_000L);
-        assertEquals(2, m.getExecucoes());
-        assertEquals(1, m.getFalhas());
-        assertEquals(12, m.getSessoesRemovidas());
-        assertEquals(12, m.getUltimoLoteRemovido());
-        assertEquals(700_000L, m.getNanosExecucao());
+    @Configuration
+    @EnableMBeanExport
+    static class Exportacao {}
+
+    @Test void metricasRegistramEExpoemViaJmx() throws Exception {
+        try (var ctx = new AnnotationConfigApplicationContext(Exportacao.class, MetricasExpurgoSessoes.class)) {
+            var m = ctx.getBean(MetricasExpurgoSessoes.class);
+            m.registrarExecucao(12, 500_000L);
+            m.registrarFalha(200_000L);
+            var servidor = ManagementFactory.getPlatformMBeanServer();
+            var nome = new ObjectName("br.fairgo:type=ExpurgoSessoesDriver");
+            assertEquals(2L, servidor.getAttribute(nome, "Execucoes"));
+            assertEquals(1L, servidor.getAttribute(nome, "Falhas"));
+            assertEquals(12L, servidor.getAttribute(nome, "SessoesRemovidas"));
+            assertEquals(12L, servidor.getAttribute(nome, "UltimoLoteRemovido"));
+            assertEquals(700_000L, servidor.getAttribute(nome, "NanosExecucao"));
+        }
     }
 }

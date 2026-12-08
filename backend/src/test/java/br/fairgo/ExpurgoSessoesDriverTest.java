@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** SEC-002.0.2 — retenção, expurgo em lotes e concorrência no PostgreSQL (AUD71-02). */
+/** SEC-002.0.2 — retenção, expurgo em lotes, revalidação sob lock e concorrência no PostgreSQL (AUD71-02). */
 @EnabledIfEnvironmentVariable(named = "PGDATABASE", matches = ".+_test")
 class ExpurgoSessoesDriverTest {
     private JdbcTemplate db;
@@ -44,10 +44,8 @@ class ExpurgoSessoesDriverTest {
         var rotativaVencida = s.emitir(titular, true);
         var rotativaAtiva = s.emitir(titular, true);
 
-        // Renova rotativaAtiva para gerar registro consumido (atual=false) dentro de família ativa.
         var parNovo = s.renovar(rotativaAtiva.renovacao());
 
-        // Expira legadaVencida e rotativaVencida no banco.
         db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE digest=?",
                 TokenOpaco.hash(legadaVencida.token()));
         db.update("UPDATE renovacoes_driver SET renovacao_ate=now()-interval '1 minute' WHERE digest=?",
@@ -56,27 +54,29 @@ class ExpurgoSessoesDriverTest {
         int removidas = expurgo(true, 200).executarCiclo();
         assertEquals(2, removidas);
 
-        // Legada válida e família rotativa ativa (inclusive histórico atual=false) permanecem íntegros.
         assertEquals(1, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE digest=?",
                 Integer.class, TokenOpaco.hash(legadaValida.token())));
         assertEquals(2, db.queryForObject("""
                 SELECT count(*) FROM renovacoes_driver WHERE sessao=(SELECT sessao FROM renovacoes_driver WHERE acesso=?)
                 """, Integer.class, TokenOpaco.hash(parNovo.token())));
 
-        // Reutilizar a credencial consumida após o expurgo continua detectado e revoga a família inteira.
         var ex = assertThrows(ResponseStatusException.class, () -> s.renovar(rotativaAtiva.renovacao()));
         assertEquals(401, ex.getStatusCode().value());
         assertEquals(0, db.queryForObject("SELECT count(*) FROM renovacoes_driver WHERE acesso=?",
                 Integer.class, TokenOpaco.hash(parNovo.token())));
     }
 
-    @Test void respeitaAgendamentoDesabilitadoEProcessaVolumeMaiorQueLoteComIdempotencia() {
+    @Test void preservaLimpezaNoEmitirEProcessaVolumeMaiorQueLoteComIdempotencia() {
         var s = sessoes(20);
         for (int i = 0; i < 13; i++) {
-            var cred = s.emitir(titular, false);
-            db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE digest=?",
-                    TokenOpaco.hash(cred.token()));
+            s.emitir(titular, false);
         }
+        assertEquals(13, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                Integer.class, titular));
+        db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE usuario_id=?", titular);
+        assertEquals(13, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                Integer.class, titular));
+
         var desabilitado = expurgo(false, 5);
         desabilitado.executarAgendado();
         assertEquals(13, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
@@ -86,17 +86,64 @@ class ExpurgoSessoesDriverTest {
         assertEquals(13, job.executarCiclo());
         assertEquals(0, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
                 Integer.class, titular));
-        // Idempotente após execução completa ou interrupção.
         assertEquals(0, job.executarCiclo());
+
+        s.emitir(outro, false);
+        db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE usuario_id=?", outro);
+        s.emitir(outro, false);
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                Integer.class, outro));
+    }
+
+    @Test void revalidacaoSobBloqueioImpedeExclusaoDeFamiliaRenovadaConcorrentemente() throws Exception {
+        var s = sessoes(10);
+        var par = s.emitir(titular, true);
+        db.update("UPDATE renovacoes_driver SET renovacao_ate=now()-interval '1 minute' WHERE digest=?",
+                TokenOpaco.hash(par.renovacao()));
+
+        var leituraFeita = new CountDownLatch(1);
+        var renovacaoConcluida = new CountDownLatch(1);
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            var expurgoF = pool.submit(() -> expurgo(true, 200).expurgarLote(() -> {
+                leituraFeita.countDown();
+                try {
+                    assertTrue(renovacaoConcluida.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+            }));
+
+            assertTrue(leituraFeita.await(10, TimeUnit.SECONDS));
+            BancoTeste.transacao(db).executeWithoutResult(st -> {
+                db.queryForObject("SELECT usuario_id FROM contas_driver WHERE usuario_id=? FOR UPDATE",
+                        UUID.class, titular);
+                db.update("UPDATE renovacoes_driver SET renovacao_ate=now()+interval '30 days' WHERE digest=?",
+                        TokenOpaco.hash(par.renovacao()));
+            });
+            renovacaoConcluida.countDown();
+
+            assertEquals(0, expurgoF.get(15, TimeUnit.SECONDS));
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                    Integer.class, titular));
+            assertNotNull(s.renovar(par.renovacao()).renovacao());
+        } finally {
+            renovacaoConcluida.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test void concorrenciaEntreMultiplasInstanciasRenovacaoELogoutSemConflito() throws Exception {
         var s = sessoes(30);
         for (int i = 0; i < 16; i++) {
-            var vencida = s.emitir(outro, false);
-            db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE digest=?",
-                    TokenOpaco.hash(vencida.token()));
+            s.emitir(outro, false);
         }
+        assertEquals(16, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                Integer.class, outro));
+        db.update("UPDATE sessoes_driver SET expira_em=now()-interval '1 minute' WHERE usuario_id=?", outro);
+        assertEquals(16, db.queryForObject("SELECT count(*) FROM sessoes_driver WHERE usuario_id=?",
+                Integer.class, outro));
+
         var ativa1 = s.emitir(titular, true);
         var ativa2 = s.emitir(titular, true);
 
