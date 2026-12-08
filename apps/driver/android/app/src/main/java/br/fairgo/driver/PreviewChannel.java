@@ -94,7 +94,7 @@ final class PreviewChannel {
 
     private final class Job implements ServiceConnection {
         final int id, page;
-        final byte[] data;
+        private volatile byte[] data;
         private final AtomicBoolean slotReleased = new AtomicBoolean(false);
         private MethodChannel.Result reply;
         private boolean bound, workerScheduled;
@@ -173,13 +173,16 @@ final class PreviewChannel {
             try {
                 IO.execute(() -> {
                     HashMap<String, Object> result = null;
+                    byte[] payload = data;
+                    data = null;
                     try {
-                        if (!closed) {
-                            result = render(appContext, binder, data, page);
+                        if (!closed && payload != null) {
+                            result = render(appContext, binder, payload, page);
                         }
                     } catch (Exception ignored) {
                         // Provider and parser diagnostics can contain document data.
                     } finally {
+                        payload = null;
                         releaseSlot();
                     }
                     HashMap<String, Object> completed = result;
@@ -198,6 +201,7 @@ final class PreviewChannel {
             }
             if (closed) return;
             closed = true;
+            data = null;
             if (active == this) {
                 active = null;
             }
@@ -231,15 +235,18 @@ final class PreviewChannel {
     }
 
     static HashMap<String, Object> render(Context context, IBinder binder, byte[] data, int page) throws Exception {
+        if (data.length > DocumentReader.MAX_BYTES) throw new IOException();
+        boolean pdf = data[0] == '%';
         try (var input = anonymousFile(context); var output = anonymousFile(context);
              var src = ParcelFileDescriptor.dup(input.getFD()); var dst = ParcelFileDescriptor.dup(output.getFD())) {
             input.write(data);
+            data = null;
             input.seek(0);
             Parcel request = Parcel.obtain(), response = Parcel.obtain();
             try {
                 request.writeInterfaceToken(PreviewService.INTERFACE);
                 request.writeInt(page);
-                request.writeInt(data[0] == '%' ? 1 : 0);
+                request.writeInt(pdf ? 1 : 0);
                 src.writeToParcel(request, 0);
                 dst.writeToParcel(request, 0);
                 if (!binder.transact(PreviewService.RENDER, request, response, 0)) throw new IOException();
