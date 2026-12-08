@@ -48,6 +48,12 @@ class FakeApi extends DriverApi {
   bool rejectProfile = false;
   bool offline = false;
   @override
+  Future<Map<String, dynamic>> personalStatus(String token) async => {
+    'analise': {'situacao': 'APROVADO'},
+    'documentos': [],
+  };
+
+  @override
   Future<Grant> login(String id, String password) {
     calls++;
     return pending.future;
@@ -306,14 +312,14 @@ void main() {
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Meus documentos'));
     await t.tap(find.text('Meus documentos'));
-    await t.pump();
+    await t.pumpAndSettle();
     api.offline = true;
     await t.tap(find.byTooltip('Voltar'));
     await t.pumpAndSettle();
     expect(store.value, isNotNull);
     api.offline = false;
     final retry = find.text('Atualizar perfil');
-    await t.ensureVisible(retry);
+    await t.scrollUntilVisible(retry, 150);
     await t.tap(retry);
     await t.pumpAndSettle();
     expect(find.byType(AccountPage), findsOneWidget);
