@@ -61,11 +61,13 @@ class _DriverSessionState extends State<DriverSession>
     } on DriverFailure catch (error) {
       if (active(version)) notice = error.message;
     } on PlatformException {
-      if (active(version))
+      if (active(version)) {
         notice = 'Não foi possível acessar o armazenamento protegido.';
+      }
     } catch (_) {
-      if (active(version))
+      if (active(version)) {
         notice = 'Não foi possível concluir o acesso. Tente novamente.';
+      }
     } finally {
       if (active(version)) setState(() => busy = false);
     }
