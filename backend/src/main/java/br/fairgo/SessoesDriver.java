@@ -18,6 +18,11 @@ class SessoesDriver {
         @Override public String toString() { return "Credenciais[protegidas]"; }
     }
 
+    static final int MIN_ACESSO_SEGUNDOS = 60;
+    static final int MAX_ACESSO_SEGUNDOS = 86_400;
+    static final int MIN_RENOVACAO_DIAS = 1;
+    static final int MAX_RENOVACAO_DIAS = 365;
+
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
     private final LimiteSessoes limite;
@@ -27,13 +32,18 @@ class SessoesDriver {
     SessoesDriver(JdbcTemplate db, TransactionTemplate tx, LimiteSessoes limite,
             @Value("${fairgo.sessao.acesso-segundos:0}") int segundos,
             @Value("${fairgo.sessao.renovacao-dias:0}") int dias) {
-        if (segundos < 0 || dias < 0 || (segundos == 0) != (dias == 0) || segundos > dias * 86400L)
-            throw new IllegalArgumentException("Prazos de credenciais incompatíveis");
+        if ((segundos != 0 || dias != 0) && (segundos < MIN_ACESSO_SEGUNDOS || segundos > MAX_ACESSO_SEGUNDOS
+                || dias < MIN_RENOVACAO_DIAS || dias > MAX_RENOVACAO_DIAS || segundos > dias * 86400L))
+            throw new IllegalArgumentException("Prazos de credenciais inválidos");
         this.db = db;
         this.tx = tx;
         this.limite = limite;
         this.segundos = segundos;
         this.dias = dias;
+    }
+
+    boolean rotativaHabilitada() {
+        return segundos > 0;
     }
 
     // O login já bloqueou a conta e reconferiu a senha na mesma transação.
@@ -46,10 +56,13 @@ class SessoesDriver {
                 """, conta);
         String token = TokenOpaco.gerar(persistente ? "familia_" : "drv_");
         String familia = TokenOpaco.hash(token);
+        // Separa emissão (emitida_em), última atividade e validade legada (expira_em).
         Instant fim = db.queryForObject("""
-                INSERT INTO sessoes_driver(digest,usuario_id,expira_em) VALUES (?,?,clock_timestamp()+interval '8 hours')
+                INSERT INTO sessoes_driver(digest,usuario_id,expira_em,emitida_em,ultima_atividade_em)
+                VALUES (?,?,CASE WHEN ? THEN clock_timestamp() ELSE clock_timestamp()+interval '8 hours' END,
+                        clock_timestamp(),clock_timestamp())
                 RETURNING expira_em
-                """, Timestamp.class, familia, conta).toInstant();
+                """, Timestamp.class, familia, conta, persistente).toInstant();
         limite.aparar(conta, familia);
         return persistente ? par(familia) : new Credenciais(token, fim, null, null);
     }
@@ -79,7 +92,11 @@ class SessoesDriver {
                     UPDATE renovacoes_driver SET atual=false WHERE digest=? AND atual AND renovacao_ate>clock_timestamp()
                     RETURNING sessao
                     """, String.class, digest);
-            if (!familias.isEmpty()) return par(familias.getFirst());
+            if (!familias.isEmpty()) {
+                String sessao = familias.getFirst();
+                db.update("UPDATE sessoes_driver SET ultima_atividade_em=clock_timestamp() WHERE digest=?", sessao);
+                return par(sessao);
+            }
             db.update("DELETE FROM sessoes_driver WHERE digest=(SELECT sessao FROM renovacoes_driver WHERE digest=?)", digest);
             return null;
         });

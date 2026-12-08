@@ -80,6 +80,13 @@ class ContaDriver {
 
     @PostMapping("/sessoes")
     public SessoesDriver.Credenciais entrar(@Valid @RequestBody Login dados, HttpServletRequest req) {
+        var modos = Collections.list(req.getHeaders("FairGo-Sessao"));
+        if (modos.size() > 1) throw new ResponseStatusException(BAD_REQUEST);
+        boolean rotativa = modos.size() == 1;
+        if (rotativa) {
+            if (!"rotativa".equals(modos.getFirst())) throw new ResponseStatusException(BAD_REQUEST);
+            if (!sessoes.rotativaHabilitada()) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
+        }
         String origem = req.getRemoteAddr();
         tentativas.limitarOrigemLogin(origem);
         String login = dados.identificador().strip().toLowerCase(Locale.ROOT);
@@ -102,7 +109,7 @@ class ContaDriver {
                     String.class, conta.id());
             if (!conta.hash().equals(atual)) throw new ResponseStatusException(UNAUTHORIZED);
             tentativas.sucesso(reserva);
-            return sessoes.emitir(conta.id(), "rotativa".equals(req.getHeader("FairGo-Sessao")));
+            return sessoes.emitir(conta.id(), rotativa);
         });
     }
 
@@ -120,8 +127,14 @@ class ContaDriver {
 
     @DeleteMapping("/sessoes/atual")
     @ResponseStatus(NO_CONTENT)
-    public void sair(@RequestHeader("Authorization") String bearer, Principal titular) {
-        sessoes.revogar(UUID.fromString(titular.getName()), bearer.substring(7));
+    public void sair(HttpServletRequest req, Principal titular) {
+        var auths = Collections.list(req.getHeaders("Authorization"));
+        if (auths.size() != 1 || !auths.getFirst().matches("Bearer drv_[0-9a-f]{64}") || titular == null)
+            throw new ResponseStatusException(UNAUTHORIZED);
+        final UUID id;
+        try { id = UUID.fromString(titular.getName()); }
+        catch (IllegalArgumentException ex) { throw new ResponseStatusException(UNAUTHORIZED); }
+        sessoes.revogar(id, auths.getFirst().substring(7));
     }
 
     @PostMapping("/recuperacao")

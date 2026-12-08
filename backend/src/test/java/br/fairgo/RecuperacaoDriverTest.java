@@ -174,7 +174,11 @@ class RecuperacaoDriverTest {
 
     private HttpServletRequest requisicao() {
         return (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{HttpServletRequest.class}, (proxy,metodo,args) -> "127.0.0.1");
+                new Class<?>[]{HttpServletRequest.class}, (proxy,metodo,args) -> switch (metodo.getName()) {
+                    case "getRemoteAddr" -> "127.0.0.1";
+                    case "getHeaders" -> Collections.emptyEnumeration();
+                    default -> null;
+                });
     }
 
     @Test void loginReconfereHashDepoisDeRedefinicaoEUsaFicticioParaAusente() {

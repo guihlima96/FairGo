@@ -1,5 +1,6 @@
 package br.fairgo;
 
+import java.util.Collections;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,9 +20,9 @@ class RenovacaoSessaoDriver {
     SessoesDriver.Credenciais renovar(HttpServletRequest req) {
         tentativas.limitarOrigem("renovacao-ip:" + req.getRemoteAddr(), 120);
         tentativas.limitarOrigem("renovacao-global", 6000);
-        String auth = req.getHeader("Authorization");
-        if (auth == null || !auth.matches("Refresh rfr_[0-9a-f]{64}"))
+        var auths = Collections.list(req.getHeaders("Authorization"));
+        if (auths.size() != 1 || !auths.getFirst().matches("Refresh rfr_[0-9a-f]{64}"))
             throw new ResponseStatusException(UNAUTHORIZED);
-        return sessoes.renovar(auth.substring(8));
+        return sessoes.renovar(auths.getFirst().substring(8));
     }
 }

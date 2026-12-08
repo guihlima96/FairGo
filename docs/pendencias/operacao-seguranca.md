@@ -41,3 +41,9 @@ Referência técnica: [composição de Platform Views no Flutter](https://docs.f
 ## HOM-008.1 — Investigar encerramento de sessão relatado
 
 Na base f30bf8c o login emite acesso de oito horas. A PR #60 tratou leitura SAF; a #61 tratou a remoção de sessão Android comprovadamente inválida; a #69 centralizou restauração, expiração e HTTP 401 no Flutter. Logout, redefinição de senha e limite por motorista também podem invalidar acesso antes do vencimento. Sem o instante de emissão, expiração, resposta HTTP e sequência de eventos do aparelho, a causa do relato permanece indeterminada. Na re-homologação, registrar horários, retorno do segundo plano e códigos HTTP com conta sintética, sem coletar tokens. A SEC-002.0 entrega o núcleo backend optativo. A integração Android, a homologação física e a auditoria Gemini 4 Carbon permanecem pendentes.
+
+## SEC-002.0.1 — Pendências antes da ativação pública do protocolo rotativo
+
+- **AUD71-02 (crescimento do histórico e expurgo):** implantar rotina periódica de expurgo de famílias vencidas em `sessoes_driver`/`renovacoes_driver` e incluir revogação de sessões no procedimento de restauração de backup.
+- **AUD71-04 (contenção e calibração de cotas):** calibrar as cotas de renovação (`120/15min` por origem e `6.000/15min` global) considerando proxy confiável, redes compartilhadas (NAT/IPv6) e contenção da chave global (`OS-06`).
+- **AUD71-05 (filtro de autenticação e consistência temporal):** auditar o filtro `SegurancaDriver` quanto ao uso misto de `now()` vs `clock_timestamp()` e consistência temporal entre leitura de sessão legada e renovação rotativa (`INC-05`).
