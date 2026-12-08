@@ -46,6 +46,12 @@ jobs:
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_LOGIN=true test/login_test.dart
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_CONTA=true test/login_test.dart
       - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_VEICULOS=true test/vehicles_test.dart
+      - run: flutter test --no-pub --update-goldens --dart-define=CAPTURA_BOAS_VINDAS=true test/widget_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas-boas-vindas
+          path: apps/driver/test/capturas/boas-vindas-*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: capturas-meus-veiculos

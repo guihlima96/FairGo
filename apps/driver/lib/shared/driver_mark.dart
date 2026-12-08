@@ -47,53 +47,63 @@ class _MarkPainter extends CustomPainter {
 }
 
 class LoginBrand extends StatelessWidget {
-  const LoginBrand({super.key});
+  const LoginBrand({super.key}) : vertical = false;
+  const LoginBrand.vertical({super.key}) : vertical = true;
+  final bool vertical;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dimension = vertical ? 96.0 : 42.0;
+    final symbol = Container(
+      width: dimension,
+      height: dimension,
+      decoration: BoxDecoration(
+        color: const Color(0xff061838),
+        borderRadius: BorderRadius.circular(vertical ? 21 : 9),
+        border: scheme.brightness == Brightness.dark
+            ? Border.all(color: outline)
+            : null,
+      ),
+      child: CustomPaint(painter: _RibbonPainter()),
+    );
+    final wordmark = Text.rich(
+      TextSpan(
+        text: 'Fair',
+        children: [
+          TextSpan(
+            text: 'GO Driver',
+            style: TextStyle(
+              color: scheme.brightness == Brightness.dark
+                  ? const Color(0xff2987ff)
+                  : electricBlue,
+            ),
+          ),
+        ],
+      ),
+      textAlign: vertical ? TextAlign.center : TextAlign.start,
+      style: TextStyle(
+        color: scheme.onSurface,
+        fontSize: vertical ? 40 : 25,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1,
+      ),
+    );
     return Semantics(
       label: 'FairGO Driver',
       child: ExcludeSemantics(
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: const Color(0xff061838),
-                borderRadius: BorderRadius.circular(9),
-                border: scheme.brightness == Brightness.dark
-                    ? Border.all(color: outline)
-                    : null,
+        child: vertical
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [symbol, const SizedBox(height: 8), wordmark],
+              )
+            : Row(
+                children: [
+                  symbol,
+                  const SizedBox(width: 8),
+                  Flexible(child: wordmark),
+                ],
               ),
-              child: CustomPaint(painter: _RibbonPainter()),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Fair',
-                  children: [
-                    TextSpan(
-                      text: 'GO Driver',
-                      style: TextStyle(
-                        color: scheme.brightness == Brightness.dark
-                            ? const Color(0xff2987ff)
-                            : electricBlue,
-                      ),
-                    ),
-                  ],
-                ),
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
