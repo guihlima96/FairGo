@@ -70,6 +70,61 @@ class FakeApi extends DriverApi {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('restauração mantém a origem da API vinculada à credencial', () async {
+    String? stored;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SessionStore.channel, (call) async {
+      switch (call.method) {
+        case 'save':
+          stored = call.arguments as String;
+          return null;
+        case 'read':
+          return stored;
+        case 'clear':
+          stored = null;
+          return null;
+        default:
+          throw MissingPluginException();
+      }
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SessionStore.channel, null),
+    );
+    final store = SessionStore('https://origem.invalid');
+    final grant = Grant('sintetico', DateTime.utc(2030));
+    await store.save(grant);
+    expect(await SessionStore('https://outra.invalid').read(), isNull);
+    final restored = await store.read();
+    expect(restored?.token, grant.token);
+    expect(restored?.expires, grant.expires);
+    await store.clear();
+    expect(await store.read(), isNull);
+  });
+
+  testWidgets(
+    'descarte da rota cancela a expiração e preserva a sessão para retomada',
+    (t) async {
+      final store = MemoryStore()
+        ..value = Grant(
+          'teste',
+          DateTime.now().add(const Duration(minutes: 1)),
+        );
+      final session = MaterialApp(
+        home: DriverSession(api: FakeApi(), store: store),
+      );
+      await t.pumpWidget(session);
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox.shrink());
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump(const Duration(minutes: 2));
+      expect(store.value?.token, 'teste');
+      expect(t.takeException(), isNull);
+    },
+  );
   for (final brightness in Brightness.values) {
     testWidgets('Minha conta em modo ${brightness.name}', (t) async {
       t.platformDispatcher.platformBrightnessTestValue = brightness;
