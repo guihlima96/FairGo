@@ -43,10 +43,17 @@ void main() {
 
     expect(requests, 1);
     expect(calls.map((c) => c.method), ['styleFailed', 'showFix', 'showFix']);
+    expect(calls[1].arguments, {
+      'latitude': -23.19,
+      'longitude': -45.88,
+      'approximate': false,
+      'recenter': false,
+    });
     expect(calls.last.arguments, {
       'latitude': -23.19,
       'longitude': -45.88,
       'approximate': false,
+      'recenter': true,
     });
 
     // Simula erro de carregamento de estilo vindo do PlatformView nativo e retry.
@@ -66,5 +73,10 @@ void main() {
     await t.tap(find.text('Tentar novamente'));
     await t.pumpAndSettle();
     expect(calls.last.method, 'retryStyle');
+
+    final surface = t.widget<AndroidViewSurface>(
+      find.byType(AndroidViewSurface),
+    );
+    expect(surface.gestureRecognizers, isEmpty);
   });
 }

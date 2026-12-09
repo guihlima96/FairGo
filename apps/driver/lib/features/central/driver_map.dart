@@ -6,7 +6,9 @@ import '../../core/driver_location.dart';
 import 'location_panel.dart';
 
 class DriverMap extends StatefulWidget {
-  const DriverMap({super.key});
+  const DriverMap({super.key, this.onCamera});
+
+  final ValueChanged<String>? onCamera;
 
   @override
   State<DriverMap> createState() => _DriverMapState();
@@ -19,7 +21,7 @@ class _DriverMapState extends State<DriverMap> {
   LocationFix? fix;
   bool loadError = false;
 
-  Future<void> center() async {
+  Future<void> center({bool recenter = false}) async {
     final position = fix;
     if (position == null) return;
     try {
@@ -27,6 +29,7 @@ class _DriverMapState extends State<DriverMap> {
         'latitude': position.latitude,
         'longitude': position.longitude,
         'approximate': position.approximate,
+        'recenter': recenter,
       });
     } on MissingPluginException {
       // The engine detached the native view while the request was pending.
@@ -70,6 +73,8 @@ class _DriverMapState extends State<DriverMap> {
         setState(() => loadError = true);
       } else if (call.method == 'onStyleLoaded') {
         setState(() => loadError = false);
+      } else if (call.method == 'onCamera' && call.arguments is String) {
+        widget.onCamera?.call(call.arguments as String);
       }
     });
     readStyleStatus(current);
@@ -91,6 +96,8 @@ class _DriverMapState extends State<DriverMap> {
           children: [
             PlatformViewLink(
               viewType: viewType,
+              // Hybrid Composition without a scrollable ancestor: empty recognizers let Android
+              // MapView handle pan/zoom directly while Stack overlays above keep hit-testing.
               surfaceFactory: (context, controller) => AndroidViewSurface(
                 controller: controller as AndroidViewController,
                 hitTestBehavior: PlatformViewHitTestBehavior.opaque,
@@ -159,7 +166,7 @@ class _DriverMapState extends State<DriverMap> {
           if (fix != null)
             IconButton(
               tooltip: 'Recentralizar',
-              onPressed: center,
+              onPressed: () => center(recenter: true),
               icon: const Icon(Icons.center_focus_strong),
             ),
         ],

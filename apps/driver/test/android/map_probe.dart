@@ -12,15 +12,34 @@ class MapProbe extends StatefulWidget {
 
 class _MapProbeState extends State<MapProbe> {
   bool visible = true;
+  String camera = 'pending';
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (popped, _) {
-      if (!popped) setState(() => visible = !visible);
+      if (!popped) {
+        setState(() {
+          visible = !visible;
+          camera = 'pending';
+        });
+      }
     },
     child: Scaffold(
       body: SafeArea(
-        child: visible ? const DriverMap() : const Text('Mapa desmontado'),
+        child: visible
+            ? Column(
+                children: [
+                  Text('camera=$camera'),
+                  Expanded(
+                    child: DriverMap(
+                      onCamera: (value) {
+                        if (mounted) setState(() => camera = value);
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : const Text('Mapa desmontado'),
       ),
     ),
   );

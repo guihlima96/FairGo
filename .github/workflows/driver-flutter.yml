@@ -34,6 +34,8 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" android/app/src/main/java/br/fairgo/driver/MapSurfaceLifecycle.java android/tests/MapSurfaceLifecycleTest.java
           java -cp "$RUNNER_TEMP" br.fairgo.driver.MapSurfaceLifecycleTest
+          javac -d "$RUNNER_TEMP" android/app/src/main/java/br/fairgo/driver/MapCameraController.java android/tests/MapCameraControllerTest.java
+          java -cp "$RUNNER_TEMP" br.fairgo.driver.MapCameraControllerTest
           javac -d "$RUNNER_TEMP" android/app/src/main/java/br/fairgo/driver/DocumentReader.java android/tests/DocumentReaderTest.java
           java -cp "$RUNNER_TEMP" br.fairgo.driver.DocumentReaderTest
           javac --release 17 -d "$RUNNER_TEMP" android/app/src/main/java/br/fairgo/driver/EncryptedSession.java android/tests/EncryptedSessionTest.java
