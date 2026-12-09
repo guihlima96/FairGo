@@ -36,15 +36,16 @@ class SegurancaDriver {
             @Override
             protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
                     throws ServletException, IOException {
-                String auth = req.getHeader("Authorization");
-                if (auth != null && auth.matches("Bearer drv_[0-9a-f]{64}")) {
+                var auths = Collections.list(req.getHeaders("Authorization"));
+                if (auths.size() == 1 && auths.getFirst().matches("Bearer drv_[0-9a-f]{64}")) {
+                    String digest = TokenOpaco.hash(auths.getFirst().substring(7));
                     var ids = db.queryForList("""
                             SELECT usuario_id FROM sessoes_driver
-                            WHERE digest=? AND expira_em > now()
+                            WHERE digest=? AND expira_em > clock_timestamp()
                             UNION ALL
                             SELECT s.usuario_id FROM renovacoes_driver r JOIN sessoes_driver s ON s.digest=r.sessao
-                            WHERE r.acesso=? AND r.atual AND r.acesso_ate > now() AND r.renovacao_ate > now()
-                            """, UUID.class, TokenOpaco.hash(auth.substring(7)), TokenOpaco.hash(auth.substring(7)));
+                            WHERE r.acesso=? AND r.atual AND r.acesso_ate > clock_timestamp() AND r.renovacao_ate > clock_timestamp()
+                            """, UUID.class, digest, digest);
                     if (!ids.isEmpty()) {
                         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                                 ids.get(0), null, List.of(new SimpleGrantedAuthority("ROLE_DRIVER"))));

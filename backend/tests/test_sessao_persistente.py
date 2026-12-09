@@ -123,6 +123,7 @@ class Persistencia(unittest.TestCase):
         with server(env, "--fairgo.sessao.acesso-segundos=0", "--fairgo.sessao.renovacao-dias=0"):
             status_503, _ = http("POST", "sessoes", {"identificador": a["email"], "senha": a["senha"]}, rotate=True)
             self.assertEqual(status_503, 503)
+            self.assertEqual(refresh(new)[0], 503)
 
 if __name__ == "__main__":
     unittest.main()
