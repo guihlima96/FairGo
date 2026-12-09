@@ -49,7 +49,7 @@ A cartografia padrão OpenStreetMap ocupa o corpo da central. Offline indica a d
 
 ### MAP-001.2 — Central nativa
 
-A central usa MapLibre Native com o estilo Liberty. Atribuição, gestos, posição sob demanda e recentralização acompanham o mapa. Falhas de carregamento apresentam a opção de tentar novamente mantendo o acesso ao perfil.
+A central usa MapLibre Native com o estilo Liberty em Hybrid Composition (`AndroidViewSurface`), sob a premissa de não haver ancestral scrollável envolvendo `DriverMap`: `gestureRecognizers: const {}` encaminha arraste e pinça diretamente ao `MapView` enquanto sobreposições no `Stack` (`Offline`, banner de erro e controles inferiores) mantêm o toque próprio. O posicionamento inicial usa `moveCamera` e a recentralização explícita usa `animateCamera`, preservando deslocamentos manuais do motorista. Falhas de carregamento apresentam a opção de tentar novamente mantendo o acesso ao perfil.
 
 ## UI-004.0 · Entrar
 

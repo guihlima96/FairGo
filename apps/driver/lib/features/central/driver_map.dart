@@ -19,7 +19,7 @@ class _DriverMapState extends State<DriverMap> {
   LocationFix? fix;
   bool loadError = false;
 
-  Future<void> center() async {
+  Future<void> center({bool recenter = false}) async {
     final position = fix;
     if (position == null) return;
     try {
@@ -27,6 +27,7 @@ class _DriverMapState extends State<DriverMap> {
         'latitude': position.latitude,
         'longitude': position.longitude,
         'approximate': position.approximate,
+        'recenter': recenter,
       });
     } on MissingPluginException {
       // The engine detached the native view while the request was pending.
@@ -91,6 +92,8 @@ class _DriverMapState extends State<DriverMap> {
           children: [
             PlatformViewLink(
               viewType: viewType,
+              // Hybrid Composition without a scrollable ancestor: empty recognizers let Android
+              // MapView handle pan/zoom directly while Stack overlays above keep hit-testing.
               surfaceFactory: (context, controller) => AndroidViewSurface(
                 controller: controller as AndroidViewController,
                 hitTestBehavior: PlatformViewHitTestBehavior.opaque,
@@ -159,7 +162,7 @@ class _DriverMapState extends State<DriverMap> {
           if (fix != null)
             IconButton(
               tooltip: 'Recentralizar',
-              onPressed: center,
+              onPressed: () => center(recenter: true),
               icon: const Icon(Icons.center_focus_strong),
             ),
         ],

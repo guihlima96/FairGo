@@ -57,13 +57,10 @@ final class DriverMap extends PlatformViewFactory {
         private boolean failed;
         private int styleRequest;
         private final MethodChannel channel;
+        private final MapCameraController camera = new MapCameraController();
         private MapLibreMap mapLibreMap;
+        private MapLibreMap.OnCameraMoveStartedListener moveListener;
         private Style loadedStyle;
-        private double pendingLat;
-        private double pendingLon;
-        private boolean pendingApprox;
-        private boolean hasPendingFix;
-        private boolean cameraRequested;
 
         NativeMapView(Context context, BinaryMessenger messenger, int id, Lifecycle lifecycle) {
             application = context.getApplicationContext();
@@ -91,17 +88,13 @@ final class DriverMap extends PlatformViewFactory {
                     case "showFix" -> {
                         Number lat = call.argument("latitude");
                         Number lon = call.argument("longitude");
-                        if (lat == null || lon == null
-                                || !Double.isFinite(lat.doubleValue())
-                                || !Double.isFinite(lon.doubleValue())) {
+                        if (!MapCameraController.validCoordinates(lat, lon)) {
                             result.error("position", "Posição indisponível", null);
                             return;
                         }
-                        pendingLat = lat.doubleValue();
-                        pendingLon = lon.doubleValue();
-                        pendingApprox = Boolean.TRUE.equals(call.argument("approximate"));
-                        hasPendingFix = true;
-                        cameraRequested = true;
+                        boolean approx = Boolean.TRUE.equals(call.argument("approximate"));
+                        boolean recenter = Boolean.TRUE.equals(call.argument("recenter"));
+                        camera.onFix(lat.doubleValue(), lon.doubleValue(), approx, recenter);
                         applyPendingFix();
                         result.success(null);
                     }
@@ -123,9 +116,15 @@ final class DriverMap extends PlatformViewFactory {
             application.registerComponentCallbacks(this);
             lifecycle.addObserver(observer);
 
+            moveListener = reason -> {
+                if (!disposed && reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    camera.onUserGesture();
+                }
+            };
             mapView.getMapAsync(map -> {
                 if (disposed) return;
                 mapLibreMap = map;
+                map.addOnCameraMoveStartedListener(moveListener);
                 map.setCameraPosition(new CameraPosition.Builder()
                         .target(new LatLng(INITIAL_LAT, INITIAL_LON))
                         .zoom(INITIAL_ZOOM)
@@ -162,21 +161,40 @@ final class DriverMap extends PlatformViewFactory {
         }
 
         private void applyPendingFix() {
-            if (!hasPendingFix || mapLibreMap == null) return;
+            if (disposed || !camera.hasFix() || mapLibreMap == null) return;
             if (loadedStyle != null) {
                 GeoJsonSource source = loadedStyle.getSourceAs(SOURCE_ID);
                 if (source != null) {
-                    source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(pendingLon, pendingLat)));
+                    source.setGeoJson(Feature.fromGeometry(
+                            Point.fromLngLat(camera.longitude(), camera.latitude())));
                 }
             }
             flushCamera();
         }
 
         private void flushCamera() {
-            if (disposed || !surface.isResumed() || !cameraRequested || mapLibreMap == null) return;
-            cameraRequested = false;
-            mapLibreMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                    new LatLng(pendingLat, pendingLon), pendingApprox ? 13.0 : 16.0));
+            if (disposed || mapLibreMap == null) return;
+            camera.flush(surface.isResumed(), new MapCameraController.CameraDriver() {
+                @Override public void move(double lat, double lon, double zoom) {
+                    if (disposed || mapLibreMap == null) return;
+                    mapLibreMap.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), zoom));
+                }
+
+                @Override public void animate(double lat, double lon, double zoom, int generation) {
+                    if (disposed || mapLibreMap == null) return;
+                    mapLibreMap.animateCamera(
+                            CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), zoom),
+                            new MapLibreMap.CancelableCallback() {
+                                @Override public void onFinish() {
+                                    if (!disposed) camera.onAnimationFinished(generation);
+                                }
+
+                                @Override public void onCancel() {
+                                    if (!disposed) camera.onAnimationCancelled(generation);
+                                }
+                            });
+                }
+            });
         }
 
         @Override public void onViewAttachedToWindow(View view) { surface.attach(); flushCamera(); }
@@ -199,10 +217,14 @@ final class DriverMap extends PlatformViewFactory {
         public void dispose() {
             if (disposed) return;
             disposed = true;
+            camera.dispose();
             mapView.removeOnAttachStateChangeListener(this);
             lifecycle.removeObserver(observer);
             application.unregisterComponentCallbacks(this);
             mapView.removeOnDidFailLoadingMapListener(failureListener);
+            if (mapLibreMap != null && moveListener != null) {
+                mapLibreMap.removeOnCameraMoveStartedListener(moveListener);
+            }
             channel.setMethodCallHandler(null);
             loadedStyle = null;
             mapLibreMap = null;

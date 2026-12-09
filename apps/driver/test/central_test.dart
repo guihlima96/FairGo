@@ -48,10 +48,17 @@ void main() {
     await t.pumpAndSettle();
     expect(requests, 1);
     expect(moves.map((c) => c.method), ['styleFailed', 'showFix', 'showFix']);
+    expect(moves[1].arguments, {
+      'latitude': -23.19,
+      'longitude': -45.88,
+      'approximate': true,
+      'recenter': false,
+    });
     expect(moves.last.arguments, {
       'latitude': -23.19,
       'longitude': -45.88,
       'approximate': true,
+      'recenter': true,
     });
   });
 
