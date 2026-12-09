@@ -39,8 +39,25 @@ void main() {
       'denied',
       'blocked',
       'disabled',
+      'timeout',
       'unavailable',
       {'latitude': -23.0, 'longitude': -45.0, 'approximate': true},
+      {
+        'latitude': -23.0,
+        'longitude': -45.0,
+        'approximate': true,
+        'lowAccuracy': true,
+        'accuracyMeters': 120.0,
+        'provider': 'network',
+      },
+      {
+        'latitude': -23.0,
+        'longitude': -45.0,
+        'approximate': false,
+        'lastKnown': true,
+        'accuracyMeters': 20.0,
+        'provider': 'gps',
+      },
       {'latitude': -23.0, 'longitude': -45.0, 'approximate': false},
     ];
     final messenger = t.binding.defaultBinaryMessenger;
@@ -58,8 +75,11 @@ void main() {
       'Permissão negada',
       'configurações',
       'Ative',
+      'Tempo esgotado',
       'indisponível',
       'aproximada obtida',
+      'baixa precisão',
+      'Última localização conhecida',
       'atual obtida',
     ]) {
       await t.tap(find.byType(TextButton));
@@ -67,5 +87,24 @@ void main() {
       expect(find.textContaining(expected), findsOneWidget);
     }
     expect(responses, isEmpty);
+  });
+
+  testWidgets('rejeita coordenadas inválidas vindas da plataforma', (t) async {
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+      return {'latitude': double.nan, 'longitude': -45.0, 'approximate': false};
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+    );
+    final outcome = await const DriverLocation().current();
+    expect(
+      outcome,
+      isA<LocationFailure>().having(
+        (f) => f.issue,
+        'issue',
+        LocationIssue.unavailable,
+      ),
+    );
   });
 }

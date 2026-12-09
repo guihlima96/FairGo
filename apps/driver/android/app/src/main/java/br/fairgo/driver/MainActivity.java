@@ -56,6 +56,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override protected void onDestroy() {
+        if (location != null) location.cancel();
         detachDocuments();
         if (captureFile != null) captureFile.delete();
         super.onDestroy();
