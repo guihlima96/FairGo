@@ -13,7 +13,10 @@ restore_target() {
       echo "APK de restauração ausente: $restore_apk" >&2
       return 1
     fi
-    adb install -r "$restore_apk"
+    if ! adb install -r "$restore_apk"; then
+      echo "Falha em adb install ao restaurar APK alvo: $restore_apk" >&2
+      return 1
+    fi
     restored=1
   fi
 }
@@ -124,7 +127,7 @@ for cycle in 1 2 3 4 5; do
     fi
     sleep 1
   done
-  if [[ -z "$cam_after" || "$cam_after" == "$cam_before" ]]; then
+  if [[ -z "$cam_after" || "$cam_after" == "camera=pending" || "$cam_after" == "$cam_before" ]]; then
     echo "Gestos de arraste/zoom não alteraram a câmera no ciclo $cycle ($cam_before -> $cam_after)" >&2
     exit 1
   fi

@@ -17,7 +17,12 @@ class _MapProbeState extends State<MapProbe> {
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (popped, _) {
-      if (!popped) setState(() => visible = !visible);
+      if (!popped) {
+        setState(() {
+          visible = !visible;
+          camera = 'pending';
+        });
+      }
     },
     child: Scaffold(
       body: SafeArea(
