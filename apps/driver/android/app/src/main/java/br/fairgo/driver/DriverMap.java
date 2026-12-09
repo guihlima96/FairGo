@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import android.graphics.Color;
 import android.view.View;
+import java.util.Locale;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMessageCodec;
@@ -60,6 +61,7 @@ final class DriverMap extends PlatformViewFactory {
         private final MapCameraController camera = new MapCameraController();
         private MapLibreMap mapLibreMap;
         private MapLibreMap.OnCameraMoveStartedListener moveListener;
+        private MapLibreMap.OnCameraIdleListener idleListener;
         private Style loadedStyle;
 
         NativeMapView(Context context, BinaryMessenger messenger, int id, Lifecycle lifecycle) {
@@ -121,14 +123,24 @@ final class DriverMap extends PlatformViewFactory {
                     camera.onUserGesture();
                 }
             };
+            idleListener = () -> {
+                if (disposed || mapLibreMap == null) return;
+                CameraPosition pos = mapLibreMap.getCameraPosition();
+                if (pos.target != null) {
+                    channel.invokeMethod("onCamera", String.format(Locale.US,
+                            "%.4f,%.4f,%.2f", pos.target.getLatitude(), pos.target.getLongitude(), pos.zoom));
+                }
+            };
             mapView.getMapAsync(map -> {
                 if (disposed) return;
                 mapLibreMap = map;
                 map.addOnCameraMoveStartedListener(moveListener);
+                map.addOnCameraIdleListener(idleListener);
                 map.setCameraPosition(new CameraPosition.Builder()
                         .target(new LatLng(INITIAL_LAT, INITIAL_LON))
                         .zoom(INITIAL_ZOOM)
                         .build());
+                idleListener.onCameraIdle();
                 loadStyle();
             });
         }
@@ -222,8 +234,9 @@ final class DriverMap extends PlatformViewFactory {
             lifecycle.removeObserver(observer);
             application.unregisterComponentCallbacks(this);
             mapView.removeOnDidFailLoadingMapListener(failureListener);
-            if (mapLibreMap != null && moveListener != null) {
-                mapLibreMap.removeOnCameraMoveStartedListener(moveListener);
+            if (mapLibreMap != null) {
+                if (moveListener != null) mapLibreMap.removeOnCameraMoveStartedListener(moveListener);
+                if (idleListener != null) mapLibreMap.removeOnCameraIdleListener(idleListener);
             }
             channel.setMethodCallHandler(null);
             loadedStyle = null;

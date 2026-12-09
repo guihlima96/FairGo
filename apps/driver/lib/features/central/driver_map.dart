@@ -6,7 +6,9 @@ import '../../core/driver_location.dart';
 import 'location_panel.dart';
 
 class DriverMap extends StatefulWidget {
-  const DriverMap({super.key});
+  const DriverMap({super.key, this.onCamera});
+
+  final ValueChanged<String>? onCamera;
 
   @override
   State<DriverMap> createState() => _DriverMapState();
@@ -71,6 +73,8 @@ class _DriverMapState extends State<DriverMap> {
         setState(() => loadError = true);
       } else if (call.method == 'onStyleLoaded') {
         setState(() => loadError = false);
+      } else if (call.method == 'onCamera' && call.arguments is String) {
+        widget.onCamera?.call(call.arguments as String);
       }
     });
     readStyleStatus(current);

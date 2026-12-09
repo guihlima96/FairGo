@@ -57,43 +57,69 @@ class MapCameraControllerTest {
         ctrl.flush(true, driver);
         check(ops.size() == 2);
 
-        // 5. Explicit recenter uses animateCamera and retries if interrupted by pause/detach.
+        // 5. Successive flush() calls while animating do NOT restart the animation (REV77-01).
         ctrl.onFix(-23.21, -45.90, true, true);
         check(!ctrl.userMoved());
         ctrl.flush(true, driver);
+        check(ctrl.isAnimating());
+        check(ctrl.pendingMode() == MapCameraController.Mode.NONE);
+        ctrl.flush(true, driver);
+        ctrl.flush(true, driver);
         check(ops.size() == 3);
         check(ops.get(2).equals("animate:-23.21,-45.9,13.0"));
+
+        // 6. Pause/detach interruption preserves pending recenter and retries once on resume.
         int interruptedGen = gens.get(0);
         ctrl.onAnimationCancelled(interruptedGen);
+        check(!ctrl.isAnimating());
         check(ctrl.pendingMode() == MapCameraController.Mode.ANIMATE);
-
-        // Resume retries the interrupted recenter animation and completes it.
         ctrl.flush(true, driver);
         check(ops.size() == 4);
+        check(ctrl.isAnimating());
         int retryGen = gens.get(1);
         ctrl.onAnimationFinished(retryGen);
+        check(!ctrl.isAnimating());
         check(ctrl.pendingMode() == MapCameraController.Mode.NONE);
 
-        // 6. Animation interrupted by user gesture does not retry.
+        // 7. Consecutive recenters & out-of-order callbacks (REV77-02).
         ctrl.onFix(-23.22, -45.91, false, true);
         ctrl.flush(true, driver);
-        int gestureGen = gens.get(2);
+        int firstConsecutiveGen = gens.get(2);
+        // Newer recenter arrives before first finishes; old callbacks must NOT clobber newer request.
+        ctrl.onFix(-23.23, -45.92, false, true);
+        check(!ctrl.isAnimating());
+        check(ctrl.pendingMode() == MapCameraController.Mode.ANIMATE);
+        ctrl.onAnimationFinished(firstConsecutiveGen);
+        ctrl.onAnimationCancelled(firstConsecutiveGen);
+        check(ctrl.pendingMode() == MapCameraController.Mode.ANIMATE);
+        ctrl.flush(true, driver);
+        int secondConsecutiveGen = gens.get(3);
+        check(ops.get(ops.size() - 1).equals("animate:-23.23,-45.92,16.0"));
+        ctrl.onAnimationFinished(secondConsecutiveGen);
+        check(!ctrl.isAnimating());
+        check(ctrl.pendingMode() == MapCameraController.Mode.NONE);
+
+        // 8. Animation interrupted by user gesture does not retry.
+        ctrl.onFix(-23.24, -45.93, false, true);
+        ctrl.flush(true, driver);
+        int gestureGen = gens.get(4);
         ctrl.onUserGesture();
         ctrl.onAnimationCancelled(gestureGen);
+        check(!ctrl.isAnimating());
         check(ctrl.pendingMode() == MapCameraController.Mode.NONE);
         ctrl.flush(true, driver);
-        check(ops.size() == 5);
+        check(ops.size() == 7);
 
-        // 7. Dispose ignores late callbacks and subsequent fixes.
-        ctrl.onFix(-23.23, -45.92, false, true);
+        // 9. Dispose ignores late callbacks and subsequent fixes.
+        ctrl.onFix(-23.25, -45.94, false, true);
         ctrl.dispose();
         check(ctrl.isDisposed());
         ctrl.flush(true, driver);
         ctrl.onAnimationFinished(retryGen);
         ctrl.onAnimationCancelled(retryGen);
         ctrl.onUserGesture();
-        ctrl.onFix(-23.24, -45.93, false, true);
-        check(ops.size() == 5);
+        ctrl.onFix(-23.26, -45.95, false, true);
+        check(ops.size() == 7);
 
         System.out.println("MapCameraControllerTest passed");
     }

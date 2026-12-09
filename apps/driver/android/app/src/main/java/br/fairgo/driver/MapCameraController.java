@@ -2,7 +2,7 @@ package br.fairgo.driver;
 
 /**
  * Coordinates initial positioning, explicit recentering, manual gestures,
- * interrupted animations, and disposal without retaining late callbacks.
+ * in-flight animations, and disposal without retaining or mixing callbacks.
  */
 final class MapCameraController {
     enum Mode { NONE, MOVE, ANIMATE }
@@ -26,6 +26,7 @@ final class MapCameraController {
     private boolean hasFix;
     private boolean hasInitialCamera;
     private boolean userMoved;
+    private boolean animating;
     private boolean disposed;
     private Mode pending = Mode.NONE;
     private int generation;
@@ -38,7 +39,9 @@ final class MapCameraController {
         hasFix = true;
         if (recenter) {
             userMoved = false;
+            animating = false;
             pending = Mode.ANIMATE;
+            generation++;
         } else if (!userMoved && !hasInitialCamera) {
             pending = Mode.MOVE;
         }
@@ -47,12 +50,13 @@ final class MapCameraController {
     void onUserGesture() {
         if (disposed) return;
         userMoved = true;
+        animating = false;
         pending = Mode.NONE;
         generation++;
     }
 
     void flush(boolean canMove, CameraDriver driver) {
-        if (disposed || !canMove || !hasFix || pending == Mode.NONE) return;
+        if (disposed || !canMove || !hasFix || pending == Mode.NONE || animating) return;
         double zoom = approximate ? 13.0 : 16.0;
         if (pending == Mode.MOVE) {
             pending = Mode.NONE;
@@ -60,6 +64,8 @@ final class MapCameraController {
             generation++;
             driver.move(lat, lon, zoom);
         } else if (pending == Mode.ANIMATE) {
+            pending = Mode.NONE;
+            animating = true;
             int gen = ++generation;
             driver.animate(lat, lon, zoom, gen);
         }
@@ -67,21 +73,23 @@ final class MapCameraController {
 
     void onAnimationFinished(int gen) {
         if (disposed || gen != generation) return;
-        pending = Mode.NONE;
+        animating = false;
         hasInitialCamera = true;
     }
 
     void onAnimationCancelled(int gen) {
         if (disposed || gen != generation) return;
-        if (userMoved) {
-            pending = Mode.NONE;
+        animating = false;
+        if (!userMoved && pending == Mode.NONE) {
+            // Interrupted by pause/detach (not user gesture or newer request): retry on resume.
+            pending = Mode.ANIMATE;
         }
-        // When interrupted by pause/detach (not user gesture), keep pending=ANIMATE to retry on resume.
     }
 
     void dispose() {
         if (disposed) return;
         disposed = true;
+        animating = false;
         pending = Mode.NONE;
         generation++;
     }
@@ -90,6 +98,7 @@ final class MapCameraController {
     double latitude() { return lat; }
     double longitude() { return lon; }
     Mode pendingMode() { return pending; }
+    boolean isAnimating() { return animating; }
     boolean userMoved() { return userMoved; }
     boolean hasInitialCamera() { return hasInitialCamera; }
     boolean isDisposed() { return disposed; }
