@@ -120,7 +120,7 @@ class RecuperacaoDriverTest {
             }
         },1);
         var reset = new RecuperacaoDriver(db,transacao(),limitado);
-        var tentativas = new TentativasDriver(null,null,null) {
+        var tentativas = new TentativasDriver(null,null,null,null) {
             @Override void limitarOrigem(String chave,int maximo) {}
         };
         var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30));
@@ -196,7 +196,7 @@ class RecuperacaoDriverTest {
                 return true;
             }
         };
-        var tentativas = new TentativasDriver(null,null,null) {
+        var tentativas = new TentativasDriver(null,null,null,null) {
             @Override void limitarOrigemLogin(String origem) {}
             @Override public Login reservarLogin(String origem,String conta) { return null; }
             @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }

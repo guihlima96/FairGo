@@ -29,22 +29,21 @@ class SegurancaDriver {
                 Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256), limite);
     }
 
-    @Bean
-    @Order(1)
-    SecurityFilterChain driver(HttpSecurity http, JdbcTemplate db) throws Exception {
-        var bearer = new OncePerRequestFilter() {
+    OncePerRequestFilter filtroBearer(JdbcTemplate db) {
+        return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
                     throws ServletException, IOException {
-                String auth = req.getHeader("Authorization");
-                if (auth != null && auth.matches("Bearer drv_[0-9a-f]{64}")) {
+                var auths = Collections.list(req.getHeaders("Authorization"));
+                if (auths.size() == 1 && auths.getFirst().matches("Bearer drv_[0-9a-f]{64}")) {
+                    String digest = TokenOpaco.hash(auths.getFirst().substring(7));
                     var ids = db.queryForList("""
                             SELECT usuario_id FROM sessoes_driver
-                            WHERE digest=? AND expira_em > now()
+                            WHERE digest=? AND expira_em > clock_timestamp()
                             UNION ALL
                             SELECT s.usuario_id FROM renovacoes_driver r JOIN sessoes_driver s ON s.digest=r.sessao
-                            WHERE r.acesso=? AND r.atual AND r.acesso_ate > now() AND r.renovacao_ate > now()
-                            """, UUID.class, TokenOpaco.hash(auth.substring(7)), TokenOpaco.hash(auth.substring(7)));
+                            WHERE r.acesso=? AND r.atual AND r.acesso_ate > clock_timestamp() AND r.renovacao_ate > clock_timestamp()
+                            """, UUID.class, digest, digest);
                     if (!ids.isEmpty()) {
                         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                                 ids.get(0), null, List.of(new SimpleGrantedAuthority("ROLE_DRIVER"))));
@@ -53,6 +52,12 @@ class SegurancaDriver {
                 chain.doFilter(req, res);
             }
         };
+    }
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain driver(HttpSecurity http, JdbcTemplate db) throws Exception {
+        var bearer = filtroBearer(db);
         return http.securityMatcher("/api/driver/**")
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())

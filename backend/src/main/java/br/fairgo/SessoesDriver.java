@@ -51,8 +51,8 @@ class SessoesDriver {
         if (persistente && segundos == 0) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
         db.update("""
                 DELETE FROM sessoes_driver s WHERE usuario_id=? AND
-                ((expira_em<=now() AND NOT EXISTS (SELECT 1 FROM renovacoes_driver r WHERE r.sessao=s.digest))
-                 OR EXISTS (SELECT 1 FROM renovacoes_driver r WHERE r.sessao=s.digest AND atual AND renovacao_ate<=now()))
+                ((expira_em<=clock_timestamp() AND NOT EXISTS (SELECT 1 FROM renovacoes_driver r WHERE r.sessao=s.digest))
+                 OR EXISTS (SELECT 1 FROM renovacoes_driver r WHERE r.sessao=s.digest AND atual AND renovacao_ate<=clock_timestamp()))
                 """, conta);
         String token = TokenOpaco.gerar(persistente ? "familia_" : "drv_");
         String familia = TokenOpaco.hash(token);

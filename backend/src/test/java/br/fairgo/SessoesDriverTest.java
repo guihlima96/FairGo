@@ -38,7 +38,7 @@ class SessoesDriverTest {
     private ContaDriver contas(int maxSessoes, PasswordEncoder encoder) {
         var tx = BancoTeste.transacao(db);
         var rec = new RecuperacaoDriver(db, tx, encoder);
-        var tentativas = new TentativasDriver(null, null, null) {
+        var tentativas = new TentativasDriver(null, null, null, null) {
             @Override void limitarOrigemLogin(String origem) {}
             @Override public Login reservarLogin(String origem, String conta) { return null; }
             @Override void sucesso(Login reserva) {}

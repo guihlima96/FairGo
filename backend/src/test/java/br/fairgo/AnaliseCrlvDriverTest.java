@@ -34,7 +34,7 @@ class AnaliseCrlvDriverTest {
     }
 
     static TentativasDriver semLimites() {
-        return new TentativasDriver(null, null, null) {
+        return new TentativasDriver(null, null, null, null) {
             @Override void limitarOrigem(String chave, int maximo) {}
         };
     }
