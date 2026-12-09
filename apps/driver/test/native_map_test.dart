@@ -74,7 +74,9 @@ void main() {
     await t.pumpAndSettle();
     expect(calls.last.method, 'retryStyle');
 
-    final surface = t.widget<AndroidViewSurface>(find.byType(AndroidViewSurface));
+    final surface = t.widget<AndroidViewSurface>(
+      find.byType(AndroidViewSurface),
+    );
     expect(surface.gestureRecognizers, isEmpty);
   });
 }
