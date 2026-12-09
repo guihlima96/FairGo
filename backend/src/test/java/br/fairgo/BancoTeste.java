@@ -20,8 +20,11 @@ final class BancoTeste {
                 System.getenv("FAIRGO_DB_USER"), System.getenv("FAIRGO_DB_PASSWORD"));
         var banco = new JdbcTemplate(fonte);
         assertEquals(System.getenv("PGDATABASE"), banco.queryForObject("SELECT current_database()", String.class));
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"),
-                new ClassPathResource("driver.sql")).execute(fonte);
+        new ResourceDatabasePopulator(
+                new ClassPathResource("schema.sql"),
+                new ClassPathResource("validacao.sql"),
+                new ClassPathResource("driver.sql"),
+                new ClassPathResource("identidade.sql")).execute(fonte);
         return banco;
     }
 

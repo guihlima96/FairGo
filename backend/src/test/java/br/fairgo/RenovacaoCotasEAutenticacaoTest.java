@@ -97,20 +97,19 @@ class RenovacaoCotasEAutenticacaoTest {
 
     @Test void concorrenciaEntreMultiplasOrigensEMedicaoDeContencao() throws Exception {
         var s = sessoes(900, 30);
-        // Baseline sequencial sem contenção (16 chamadas em origens distintas).
-        var apiSeq = new RenovacaoSessaoDriver(s, tentativas(50, 50));
+        // Parâmetros equivalentes entre sequencial e concorrente (origem=50, global=50, 16 chamadas).
+        var api = new RenovacaoSessaoDriver(s, tentativas(50, 50));
         long[] seqNanos = new long[16];
         long inicioSeq = System.nanoTime();
         for (int i = 0; i < 16; i++) {
             long t0 = System.nanoTime();
-            try { apiSeq.renovar(req("203.0.114." + i, "Refresh rfr_" + String.format("%064x", i + 1))); }
+            try { api.renovar(req("203.0.114." + i, "Refresh rfr_" + String.format("%064x", i + 1))); }
             catch (ResponseStatusException ignored) {}
             seqNanos[i] = System.nanoTime() - t0;
         }
         long totalSeqMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - inicioSeq);
 
         BancoTeste.limparChave(db, "renovacao-global");
-        var apiConc = new RenovacaoSessaoDriver(s, tentativas(50, 12));
         int threads = 16;
         var pool = Executors.newFixedThreadPool(threads);
         var largada = new CountDownLatch(1);
@@ -124,7 +123,7 @@ class RenovacaoCotasEAutenticacaoTest {
                     largada.await();
                     long t0 = System.nanoTime();
                     int code = 200;
-                    try { apiConc.renovar(req(ip, rfr)); }
+                    try { api.renovar(req(ip, rfr)); }
                     catch (ResponseStatusException e) { code = e.getStatusCode().value(); }
                     return new long[]{code, System.nanoTime() - t0};
                 }));
@@ -141,10 +140,29 @@ class RenovacaoCotasEAutenticacaoTest {
             Arrays.sort(seqNanos);
             Arrays.sort(concNanos);
             System.out.printf(Locale.ROOT,
-                    "[MEDICAO-CONTENCAO] seq16 total=%dms p95=%.2fms | conc16 total=%dms p95=%.2fms%n",
+                    "[MEDICAO-CONTENCAO] seq16(50/50) total=%dms p95=%.2fms | conc16(50/50) total=%dms p95=%.2fms%n",
                     totalSeqMs, seqNanos[15] / 1e6, totalConcMs, concNanos[15] / 1e6);
-            assertEquals(12, codigos.stream().filter(c -> c == 401L).count());
-            assertEquals(4, codigos.stream().filter(c -> c == 429L).count());
+            assertEquals(16, codigos.stream().filter(c -> c == 401L).count());
+
+            // Cenário concorrente com teto global reduzido (12) comprova 429 exato sob disputa.
+            BancoTeste.limparChave(db, "renovacao-global");
+            var apiLimite = new RenovacaoSessaoDriver(s, tentativas(50, 12));
+            var largadaLim = new CountDownLatch(1);
+            var futurosLim = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < threads; i++) {
+                String ip = "203.0.115." + i;
+                String rfr = "Refresh rfr_" + String.format("%064x", i + 200);
+                futurosLim.add(pool.submit(() -> {
+                    largadaLim.await();
+                    try { apiLimite.renovar(req(ip, rfr)); return 200; }
+                    catch (ResponseStatusException e) { return e.getStatusCode().value(); }
+                }));
+            }
+            largadaLim.countDown();
+            var codigosLim = new ArrayList<Integer>();
+            for (var f : futurosLim) codigosLim.add(f.get(20, TimeUnit.SECONDS));
+            assertEquals(12, codigosLim.stream().filter(c -> c == 401).count());
+            assertEquals(4, codigosLim.stream().filter(c -> c == 429).count());
         } finally {
             pool.shutdownNow();
         }

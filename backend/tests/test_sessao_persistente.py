@@ -125,6 +125,7 @@ class Persistencia(unittest.TestCase):
             self.assertEqual(status_503, 503)
             self.assertEqual(refresh(new)[0], 503)
         # Isolamento entre credenciais Driver e Admin + saturação 429 + cabeçalho inválido 401.
+        sql("DELETE FROM limites_driver")
         admin_token = secrets.token_hex(32)
         admin_digest = hashlib.sha256(admin_token.encode()).hexdigest()
         sql(f"INSERT INTO credenciais_admin VALUES ('{admin_digest}','adm-persist',now()+interval '1 hour',false)")
