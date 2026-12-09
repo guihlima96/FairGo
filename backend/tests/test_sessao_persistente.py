@@ -124,6 +124,25 @@ class Persistencia(unittest.TestCase):
             status_503, _ = http("POST", "sessoes", {"identificador": a["email"], "senha": a["senha"]}, rotate=True)
             self.assertEqual(status_503, 503)
             self.assertEqual(refresh(new)[0], 503)
+        # Isolamento entre credenciais Driver e Admin + saturação 429 + cabeçalho inválido 401.
+        admin_token = secrets.token_hex(32)
+        admin_digest = hashlib.sha256(admin_token.encode()).hexdigest()
+        sql(f"INSERT INTO credenciais_admin VALUES ('{admin_digest}','adm-persist',now()+interval '1 hour',false)")
+        try:
+            with server(env, "--fairgo.sessao.acesso-segundos=900", "--fairgo.sessao.renovacao-dias=30",
+                        "--fairgo.sessao.renovacao.origem=2", "--fairgo.sessao.renovacao.global=100"):
+                par_iso = login(b)
+                self.assertEqual(http("GET", "me", authorization="Bearer " + admin_token)[0], 401)
+                req_adm = urllib.request.Request(BASE + "/api/admin/validacao/pendentes",
+                        headers={"Authorization": "Bearer " + par_iso["token"]})
+                with self.assertRaises(urllib.error.HTTPError) as e_adm:
+                    urllib.request.urlopen(req_adm, timeout=15)
+                self.assertEqual(e_adm.exception.code, 401)
+                for _ in range(2):
+                    self.assertEqual(http("POST", "sessoes/renovacao", authorization="Refresh invalido")[0], 401)
+                self.assertEqual(http("POST", "sessoes/renovacao", authorization="Refresh " + par_iso["renovacao"])[0], 429)
+        finally:
+            sql(f"DELETE FROM credenciais_admin WHERE digest='{admin_digest}'")
 
 if __name__ == "__main__":
     unittest.main()

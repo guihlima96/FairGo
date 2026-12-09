@@ -29,10 +29,8 @@ class SegurancaDriver {
                 Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256), limite);
     }
 
-    @Bean
-    @Order(1)
-    SecurityFilterChain driver(HttpSecurity http, JdbcTemplate db) throws Exception {
-        var bearer = new OncePerRequestFilter() {
+    OncePerRequestFilter filtroBearer(JdbcTemplate db) {
+        return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
                     throws ServletException, IOException {
@@ -54,6 +52,12 @@ class SegurancaDriver {
                 chain.doFilter(req, res);
             }
         };
+    }
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain driver(HttpSecurity http, JdbcTemplate db) throws Exception {
+        var bearer = filtroBearer(db);
         return http.securityMatcher("/api/driver/**")
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())
