@@ -53,7 +53,7 @@ final class LocationInstrumentation {
             new Handler(Looper.getMainLooper()).post(() -> {
                 try {
                     ForegroundLocation loc = new ForegroundLocation(host);
-                    loc.permissionsReturned(false);
+                    loc.permissionsReturned(ForegroundLocation.PERMISSION_REQUEST, false);
                     loc.cancel();
                     loc.current(new MethodChannel.Result() {
                         @Override public void success(Object res) {
@@ -68,7 +68,7 @@ final class LocationInstrumentation {
                         }
                     });
                     loc.cancel();
-                    loc.permissionsReturned(true);
+                    loc.permissionsReturned(ForegroundLocation.PERMISSION_REQUEST, true);
                 } catch (Throwable t) {
                     error.set(t);
                 } finally {

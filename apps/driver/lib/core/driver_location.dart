@@ -21,7 +21,14 @@ class LocationFix extends LocationOutcome {
     this.ageMs,
     this.durationMs,
     this.obtainedAt,
+    this.recordedElapsedMs,
   });
+
+  static const Duration defaultLiveMaxAge = Duration(seconds: 30);
+  static const Duration defaultLastKnownMaxAge = Duration(minutes: 2);
+  static final Stopwatch _monotonic = Stopwatch()..start();
+
+  static int defaultElapsedMs() => _monotonic.elapsedMilliseconds;
 
   final double latitude, longitude;
   final bool approximate;
@@ -33,6 +40,10 @@ class LocationFix extends LocationOutcome {
   final int? ageMs;
   final int? durationMs;
   final DateTime? obtainedAt;
+  final int? recordedElapsedMs;
+
+  Duration get defaultMaxAge =>
+      lastKnown ? defaultLastKnownMaxAge : defaultLiveMaxAge;
 
   LocationCategory get category {
     if (lastKnown) return LocationCategory.lastKnown;
@@ -43,12 +54,20 @@ class LocationFix extends LocationOutcome {
     return LocationCategory.precise;
   }
 
-  bool isExpired(DateTime now, {Duration maxAge = const Duration(minutes: 2)}) {
-    final recorded = obtainedAt;
-    if (recorded == null) return false;
-    final elapsed = now.difference(recorded);
+  bool isExpired({DateTime? now, int? elapsedMs, Duration? maxAge}) {
+    final limit = maxAge ?? defaultMaxAge;
+    final recordedMonotonic = recordedElapsedMs;
+    if (recordedMonotonic != null) {
+      final currentMonotonic = elapsedMs ?? defaultElapsedMs();
+      final deltaMs = currentMonotonic - recordedMonotonic;
+      if (deltaMs < 0) return true;
+      return Duration(milliseconds: deltaMs + (ageMs ?? 0)) > limit;
+    }
+    final recordedWall = obtainedAt;
+    if (recordedWall == null) return false;
+    final elapsed = (now ?? DateTime.now()).difference(recordedWall);
     if (elapsed.isNegative) return true;
-    return elapsed + Duration(milliseconds: ageMs ?? 0) > maxAge;
+    return elapsed + Duration(milliseconds: ageMs ?? 0) > limit;
   }
 }
 
@@ -58,10 +77,14 @@ class LocationFailure extends LocationOutcome {
 }
 
 class DriverLocation {
-  const DriverLocation({this.clock = DateTime.now});
+  const DriverLocation({
+    this.clock = DateTime.now,
+    this.elapsedMs = LocationFix.defaultElapsedMs,
+  });
 
   static const channel = MethodChannel('br.fairgo.driver/location');
   final DateTime Function() clock;
+  final int Function() elapsedMs;
 
   Future<LocationOutcome> current() async {
     try {
@@ -99,6 +122,7 @@ class DriverLocation {
           ageMs: rawAge is num ? rawAge.toInt() : null,
           durationMs: rawDuration is num ? rawDuration.toInt() : null,
           obtainedAt: clock(),
+          recordedElapsedMs: elapsedMs(),
         );
       }
       return LocationFailure(switch (result) {

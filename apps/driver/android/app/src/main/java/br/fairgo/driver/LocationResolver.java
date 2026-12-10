@@ -128,7 +128,7 @@ final class LocationResolver {
         Sample getLastKnown(String provider);
         boolean requestUpdates(String provider, int generation);
         void removeUpdates(String provider);
-        void requestPermissions();
+        void requestPermissions(int requestCode);
         boolean shouldShowRationale();
     }
 
@@ -144,6 +144,8 @@ final class LocationResolver {
         void onFailure(Issue issue);
     }
 
+    static final int PERMISSION_REQUEST_BASE = 4921;
+    static final int PERMISSION_REQUEST_RANGE = 50;
     static final String GPS = "gps";
     static final String NETWORK = "network";
 
@@ -155,6 +157,8 @@ final class LocationResolver {
     private boolean awaitingPermission;
     private int generation;
     private int permissionGeneration;
+    private int permissionSequence;
+    private int activePermissionRequestCode;
     private long requestStartNanos;
     private boolean fineAtStart;
     private boolean gpsActive;
@@ -188,16 +192,22 @@ final class LocationResolver {
         } else {
             awaitingPermission = true;
             permissionGeneration = generation;
-            client.requestPermissions();
+            activePermissionRequestCode =
+                    PERMISSION_REQUEST_BASE + (permissionSequence++ % PERMISSION_REQUEST_RANGE);
+            client.requestPermissions(activePermissionRequestCode);
         }
     }
 
-    void onPermissionsReturned(boolean answered) {
-        if (!awaitingPermission || pending == null || permissionGeneration != generation) {
+    void onPermissionsReturned(int requestCode, boolean answered) {
+        if (!awaitingPermission
+                || pending == null
+                || permissionGeneration != generation
+                || requestCode != activePermissionRequestCode) {
             return;
         }
         awaitingPermission = false;
         permissionGeneration = 0;
+        activePermissionRequestCode = 0;
         if (client.hasCoarsePermission() || client.hasFinePermission()) {
             startLocate(generation);
         } else {
@@ -261,6 +271,7 @@ final class LocationResolver {
     void cancel() {
         awaitingPermission = false;
         permissionGeneration = 0;
+        activePermissionRequestCode = 0;
         if (pending == null) return;
         finishFailure(Issue.UNAVAILABLE, "cancelled");
     }
@@ -416,6 +427,7 @@ final class LocationResolver {
     private Callback cleanupAndTakeCallback() {
         generation++;
         permissionGeneration = 0;
+        activePermissionRequestCode = 0;
         awaitingPermission = false;
         if (totalTimer != null) {
             totalTimer.run();

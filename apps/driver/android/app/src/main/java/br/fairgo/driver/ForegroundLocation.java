@@ -70,8 +70,13 @@ final class ForegroundLocation {
         });
     }
 
-    void permissionsReturned(boolean answered) {
-        resolver.onPermissionsReturned(answered);
+    static boolean handlesPermissionRequest(int requestCode) {
+        return requestCode >= LocationResolver.PERMISSION_REQUEST_BASE
+                && requestCode < LocationResolver.PERMISSION_REQUEST_BASE + LocationResolver.PERMISSION_REQUEST_RANGE;
+    }
+
+    void permissionsReturned(int requestCode, boolean answered) {
+        resolver.onPermissionsReturned(requestCode, answered);
     }
 
     void cancel() {
@@ -161,8 +166,8 @@ final class ForegroundLocation {
         }
 
         @Override
-        public void requestPermissions() {
-            activity.requestPermissions(new String[]{COARSE, FINE}, PERMISSION_REQUEST);
+        public void requestPermissions(int requestCode) {
+            activity.requestPermissions(new String[]{COARSE, FINE}, requestCode);
         }
 
         @Override

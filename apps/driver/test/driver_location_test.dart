@@ -89,8 +89,12 @@ void main() {
     expect(responses, isEmpty);
   });
 
-  testWidgets('preserva metadados de precisão, origem e expiração', (t) async {
-    var now = DateTime(2026, 12, 10, 12, 0, 0);
+  testWidgets('preserva metadados de precisão, origem e expiração monotônica', (
+    t,
+  ) async {
+    final now = DateTime(2026, 12, 10, 12, 0, 0);
+    var elapsed = 1000;
+    var lastKnownFlag = false;
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
       return {
@@ -99,7 +103,7 @@ void main() {
         'approximate': true,
         'permissionApproximate': true,
         'lowAccuracy': true,
-        'lastKnown': false,
+        'lastKnown': lastKnownFlag,
         'accuracyMeters': 180.0,
         'provider': 'network',
         'ageMs': 1500,
@@ -109,7 +113,8 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
     );
-    final outcome = await DriverLocation(clock: () => now).current();
+    final service = DriverLocation(clock: () => now, elapsedMs: () => elapsed);
+    final outcome = await service.current();
     expect(outcome, isA<LocationFix>());
     final fix = outcome as LocationFix;
     expect(fix.permissionApproximate, isTrue);
@@ -121,8 +126,17 @@ void main() {
     expect(fix.ageMs, 1500);
     expect(fix.durationMs, 420);
     expect(fix.category, LocationCategory.lowAccuracy);
-    expect(fix.isExpired(now), isFalse);
-    expect(fix.isExpired(now.add(const Duration(minutes: 3))), isTrue);
+    // Posição atual expira após 30 s mesmo sem avanço do relógio civil.
+    expect(fix.isExpired(now: now, elapsedMs: elapsed + 20000), isFalse);
+    expect(fix.isExpired(now: now, elapsedMs: elapsed + 29000), isTrue);
+
+    // Última posição conhecida permanece válida até 120 s.
+    lastKnownFlag = true;
+    final cachedOutcome = await service.current();
+    final cachedFix = cachedOutcome as LocationFix;
+    expect(cachedFix.lastKnown, isTrue);
+    expect(cachedFix.isExpired(now: now, elapsedMs: elapsed + 60000), isFalse);
+    expect(cachedFix.isExpired(now: now, elapsedMs: elapsed + 120000), isTrue);
   });
 
   testWidgets('rejeita coordenadas inválidas vindas da plataforma', (t) async {

@@ -23,6 +23,7 @@ public final class LocationResolverTest {
         final Map<String, Integer> activeGenerations = new HashMap<>();
         final Set<String> requestedProviders = new HashSet<>();
         int permissionRequests;
+        int lastPermissionRequestCode;
 
         @Override public boolean hasFinePermission() { return fine; }
         @Override public boolean hasCoarsePermission() { return coarse; }
@@ -41,7 +42,10 @@ public final class LocationResolverTest {
             return true;
         }
         @Override public void removeUpdates(String provider) { activeGenerations.remove(provider); }
-        @Override public void requestPermissions() { permissionRequests++; }
+        @Override public void requestPermissions(int requestCode) {
+            permissionRequests++;
+            lastPermissionRequestCode = requestCode;
+        }
         @Override public boolean shouldShowRationale() { return showRationale; }
     }
 
@@ -240,22 +244,23 @@ public final class LocationResolverTest {
             var rec = new Recorder();
             r.requestCurrent(rec);
             check(c.permissionRequests == 1, "Permission prompt expected");
-            r.onPermissionsReturned(true);
+            r.onPermissionsReturned(c.lastPermissionRequestCode, true);
             check(rec.issues.size() == 1 && rec.issues.get(0) == LocationResolver.Issue.DENIED, "DENIED expected");
 
             c.showRationale = false;
             var rec2 = new Recorder();
             r.requestCurrent(rec2);
-            r.onPermissionsReturned(true);
+            r.onPermissionsReturned(c.lastPermissionRequestCode, true);
             check(rec2.issues.size() == 1 && rec2.issues.get(0) == LocationResolver.Issue.BLOCKED, "BLOCKED expected");
 
             // Cancel while awaiting permission must clear busy state.
             var rec3 = new Recorder();
             r.requestCurrent(rec3);
+            int cancelledCode = c.lastPermissionRequestCode;
             r.cancel();
             check(rec3.issues.size() == 1 && rec3.issues.get(0) == LocationResolver.Issue.UNAVAILABLE, "Cancel returns UNAVAILABLE");
             check(!r.isBusy(), "Resolver must not remain busy after cancel during permission");
-            r.onPermissionsReturned(true);
+            r.onPermissionsReturned(cancelledCode, true);
             check(rec3.total() == 1, "Late permission callback ignored");
         }
 
@@ -386,13 +391,14 @@ public final class LocationResolverTest {
             var r = new LocationResolver(policy, c, s);
             var rec1 = new Recorder();
             r.requestCurrent(rec1);
+            int oldCode = c.lastPermissionRequestCode;
             r.cancel();
             c.fine = true;
             c.coarse = true;
             var rec2 = new Recorder();
             r.requestCurrent(rec2);
             // Late permission callback arrives while rec2 is already locating (not awaitingPermission).
-            r.onPermissionsReturned(false);
+            r.onPermissionsReturned(oldCode, false);
             check(rec2.total() == 0, "Late permission callback must not disrupt new request");
             int gpsGen = c.activeGenerations.get(LocationResolver.GPS);
             r.onLocationSample(gpsGen, sample(s, LocationResolver.GPS, -23.19, -45.88, 12.0f, 10));
@@ -415,6 +421,36 @@ public final class LocationResolverTest {
             var fix = rec.fixes.get(0);
             check(fix.permissionApproximate && fix.lowAccuracy && fix.approximate, "Both permissionApproximate and lowAccuracy must be true");
             check(fix.category == LocationResolver.Category.LOW_ACCURACY, "LOW_ACCURACY category expected");
+            checkAllClean(c, s);
+        }
+
+        // 19. REV78-04: cancelled permission request followed by new request ALSO awaiting permission.
+        {
+            var c = new FakeClient();
+            c.fine = false;
+            c.coarse = false;
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec1 = new Recorder();
+            r.requestCurrent(rec1);
+            int code1 = c.lastPermissionRequestCode;
+            r.cancel();
+
+            var rec2 = new Recorder();
+            r.requestCurrent(rec2);
+            int code2 = c.lastPermissionRequestCode;
+            check(code1 != code2, "Each permission request must use a distinct requestCode");
+
+            // Late denial from cancelled request 1 arrives while request 2 is awaiting permission.
+            r.onPermissionsReturned(code1, false);
+            check(rec2.total() == 0 && r.isBusy(), "Late callback from cancelled request must not affect active permission wait");
+
+            c.fine = true;
+            c.coarse = true;
+            r.onPermissionsReturned(code2, true);
+            int gpsGen = c.activeGenerations.get(LocationResolver.GPS);
+            r.onLocationSample(gpsGen, sample(s, LocationResolver.GPS, -23.19, -45.88, 12.0f, 10));
+            check(rec2.fixes.size() == 1, "Active request must succeed after its own permission callback");
             checkAllClean(c, s);
         }
 

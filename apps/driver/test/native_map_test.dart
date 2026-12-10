@@ -83,7 +83,8 @@ void main() {
   testWidgets('recentralizar após expiração limpa posição e solicita nova', (
     t,
   ) async {
-    var now = DateTime(2026, 12, 10, 12, 0, 0);
+    final now = DateTime(2026, 12, 10, 12, 0, 0);
+    var elapsed = 1000;
     final messenger = t.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     simulateAndroidMap(
@@ -114,7 +115,11 @@ void main() {
         home: Scaffold(
           body: DriverMap(
             clock: () => now,
-            locationService: DriverLocation(clock: () => now),
+            elapsedMs: () => elapsed,
+            locationService: DriverLocation(
+              clock: () => now,
+              elapsedMs: () => elapsed,
+            ),
           ),
         ),
       ),
@@ -125,8 +130,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Recentralizar'), findsOneWidget);
 
-    // Expira a posição armazenada após mais de 2 minutos.
-    now = now.add(const Duration(minutes: 3));
+    // Expira a posição atual após 30 s (5 s de ageMs + 26 s decorridos > 30 s).
+    elapsed += 26000;
     await t.tap(find.byTooltip('Recentralizar'));
     await t.pumpAndSettle();
 
@@ -145,4 +150,88 @@ void main() {
     );
     expect(find.byTooltip('Recentralizar'), findsNothing);
   });
+
+  testWidgets(
+    'descarta posição já expirada e preserva lastKnown dentro de 2 min',
+    (t) async {
+      final now = DateTime(2026, 12, 10, 12, 0, 0);
+      var elapsed = 1000;
+      var response = <String, Object>{
+        'latitude': -23.19,
+        'longitude': -45.88,
+        'approximate': false,
+        'ageMs': 35000,
+      };
+      final messenger = t.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      simulateAndroidMap(
+        t,
+        created: (id) {
+          final channel = MethodChannel('br.fairgo.driver/map/$id');
+          messenger.setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return null;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        },
+      );
+      messenger.setMockMethodCallHandler(
+        DriverLocation.channel,
+        (call) async => response,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+      );
+
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DriverMap(
+              clock: () => now,
+              elapsedMs: () => elapsed,
+              locationService: DriverLocation(
+                clock: () => now,
+                elapsedMs: () => elapsed,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      // Posição live com ageMs > 30s não deve enviar showFix nem habilitar Recentralizar.
+      await t.tap(find.text('Obter localização'));
+      await t.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'showFix'), isEmpty);
+      expect(find.byTooltip('Recentralizar'), findsNothing);
+
+      // Posição lastKnown com ageMs 60s é válida até 120s.
+      response = {
+        'latitude': -23.19,
+        'longitude': -45.88,
+        'approximate': false,
+        'lastKnown': true,
+        'ageMs': 60000,
+      };
+      await t.tap(find.text('Consultar novamente'));
+      await t.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'showFix'), hasLength(1));
+      expect(find.byTooltip('Recentralizar'), findsOneWidget);
+
+      // Após +61s (total 121s > 120s), lastKnown expira.
+      elapsed += 61000;
+      await t.tap(find.byTooltip('Recentralizar'));
+      await t.pumpAndSettle();
+      expect(
+        calls.where(
+          (c) =>
+              c.method == 'showFix' &&
+              c.arguments is Map &&
+              (c.arguments as Map)['recenter'] == true,
+        ),
+        isEmpty,
+      );
+      expect(find.byTooltip('Recentralizar'), findsNothing);
+    },
+  );
 }
