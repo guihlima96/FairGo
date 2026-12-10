@@ -15,15 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** API 29 instrumentation smoke test for ForegroundLocation Android adapter. */
-public final class LocationInstrumentation extends Instrumentation {
-    @Override
-    public void onCreate(Bundle arguments) {
-        super.onCreate(arguments);
-        start();
-    }
+final class LocationInstrumentation {
+    private LocationInstrumentation() {}
 
-    @Override
-    public void onStart() {
+    static void run(Instrumentation inst) {
         Bundle result = new Bundle();
         Activity activity = null;
         try {
@@ -45,9 +40,9 @@ public final class LocationInstrumentation extends Instrumentation {
             }
 
             // 2. Exercise ForegroundLocation lifecycle on MainActivity in API 29.
-            Intent intent = new Intent(getTargetContext(), MainActivity.class);
+            Intent intent = new Intent(inst.getTargetContext(), MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity = startActivitySync(intent);
+            activity = inst.startActivitySync(intent);
             final Activity host = activity;
 
             CountDownLatch latch = new CountDownLatch(1);
@@ -93,10 +88,10 @@ public final class LocationInstrumentation extends Instrumentation {
             }
 
             result.putString("location", "passed");
-            finish(Activity.RESULT_OK, result);
+            inst.finish(Activity.RESULT_OK, result);
         } catch (Throwable t) {
             result.putString("location", "failed: " + t.getMessage());
-            finish(Activity.RESULT_CANCELED, result);
+            inst.finish(Activity.RESULT_CANCELED, result);
         } finally {
             if (activity != null) {
                 final Activity toFinish = activity;
