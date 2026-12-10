@@ -78,9 +78,9 @@ class Seguranca {
         return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(c -> c.csrfTokenRepository(repositorioCsrf)
                         .csrfTokenRequestHandler(handlerCsrf)
-                        .ignoringRequestMatchers(req -> tokenLegadoHabilitado
+                        .ignoringRequestMatchers(req -> !rotasAuth.matches(req)
                                 && req.getHeader("Authorization") != null
-                                && req.getHeader("Authorization").matches("Bearer [0-9a-f]{64}")))
+                                && AutenticacaoAdmin.extrairCookie(req) == null))
                 .requestCache(c -> c.disable())
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CSP_ADMIN))
