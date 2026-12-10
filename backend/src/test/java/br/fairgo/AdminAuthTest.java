@@ -44,9 +44,9 @@ class AdminAuthTest {
 
             String digest = TokenOpaco.hash(TokenOpaco.gerar("adm_"));
             db.update("""
-                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
-                    VALUES (?, ?, clock_timestamp() + interval '8 hours')
-                    """, digest, id);
+                    INSERT INTO sessoes_admin (digest, admin_id, contexto, expira_em)
+                    VALUES (?, ?, ?, clock_timestamp() + interval '8 hours')
+                    """, digest, id, UUID.randomUUID());
             assertEquals(1, db.queryForObject("SELECT count(*) FROM sessoes_admin WHERE admin_id = ?",
                     Integer.class, id));
 
@@ -58,9 +58,9 @@ class AdminAuthTest {
             assertTrue(senhas.matches("NovaSenhaForte!456", hashAtual));
 
             db.update("""
-                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
-                    VALUES (?, ?, clock_timestamp() + interval '8 hours')
-                    """, digest, id);
+                    INSERT INTO sessoes_admin (digest, admin_id, contexto, expira_em)
+                    VALUES (?, ?, ?, clock_timestamp() + interval '8 hours')
+                    """, digest, id, UUID.randomUUID());
             prov.definirAtivo(email, false);
             assertEquals(0, db.queryForObject("SELECT count(*) FROM sessoes_admin WHERE admin_id = ?",
                     Integer.class, id));
@@ -106,13 +106,13 @@ class AdminAuthTest {
         String valida = TokenOpaco.hash(TokenOpaco.gerar("adm_"));
         try {
             db.update("""
-                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
-                    VALUES (?, ?, clock_timestamp() - interval '1 minute')
-                    """, expirada, id);
+                    INSERT INTO sessoes_admin (digest, admin_id, contexto, expira_em)
+                    VALUES (?, ?, ?, clock_timestamp() - interval '1 minute')
+                    """, expirada, id, UUID.randomUUID());
             db.update("""
-                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
-                    VALUES (?, ?, clock_timestamp() + interval '8 hours')
-                    """, valida, id);
+                    INSERT INTO sessoes_admin (digest, admin_id, contexto, expira_em)
+                    VALUES (?, ?, ?, clock_timestamp() + interval '8 hours')
+                    """, valida, id, UUID.randomUUID());
 
             var expurgo = new ExpurgoSessoesAdmin(db, tx, new PoliticaExpurgoSessoesAdmin(true, 50, 300, 60));
             assertTrue(expurgo.executarCiclo() >= 1);
