@@ -416,6 +416,7 @@ class Validacao(unittest.TestCase):
         self.assertEqual(rodar_cli("desativar").returncode, 0)
         SessaoAdminHttp(email, senha2) if False else None
         s_inativa = SessaoAdminHttp.__new__(SessaoAdminHttp)
+        s_inativa.dados = None
         s_inativa.jar = http.cookiejar.CookieJar()
         s_inativa.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(s_inativa.jar))
         s_inativa.request("/api/admin/auth/sessao", 401, method="GET")
