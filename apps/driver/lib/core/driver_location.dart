@@ -13,24 +13,42 @@ class LocationFix extends LocationOutcome {
     this.latitude,
     this.longitude,
     this.approximate, {
-    this.lastKnown = false,
+    this.permissionApproximate = false,
     this.lowAccuracy = false,
+    this.lastKnown = false,
     this.accuracyMeters,
     this.provider,
+    this.ageMs,
+    this.durationMs,
+    this.obtainedAt,
   });
 
   final double latitude, longitude;
   final bool approximate;
-  final bool lastKnown;
+  final bool permissionApproximate;
   final bool lowAccuracy;
+  final bool lastKnown;
   final double? accuracyMeters;
   final String? provider;
+  final int? ageMs;
+  final int? durationMs;
+  final DateTime? obtainedAt;
 
   LocationCategory get category {
     if (lastKnown) return LocationCategory.lastKnown;
     if (lowAccuracy) return LocationCategory.lowAccuracy;
-    if (approximate) return LocationCategory.approximate;
+    if (approximate || permissionApproximate) {
+      return LocationCategory.approximate;
+    }
     return LocationCategory.precise;
+  }
+
+  bool isExpired(DateTime now, {Duration maxAge = const Duration(minutes: 2)}) {
+    final recorded = obtainedAt;
+    if (recorded == null) return false;
+    final elapsed = now.difference(recorded);
+    if (elapsed.isNegative) return true;
+    return elapsed + Duration(milliseconds: ageMs ?? 0) > maxAge;
   }
 }
 
@@ -40,8 +58,10 @@ class LocationFailure extends LocationOutcome {
 }
 
 class DriverLocation {
-  const DriverLocation();
+  const DriverLocation({this.clock = DateTime.now});
+
   static const channel = MethodChannel('br.fairgo.driver/location');
+  final DateTime Function() clock;
 
   Future<LocationOutcome> current() async {
     try {
@@ -63,16 +83,22 @@ class DriverLocation {
         }
         final map = result as Map;
         final rawAccuracy = map['accuracyMeters'];
+        final rawAge = map['ageMs'];
+        final rawDuration = map['durationMs'];
         return LocationFix(
           latitude,
           longitude,
           approximate,
-          lastKnown: map['lastKnown'] == true,
+          permissionApproximate: map['permissionApproximate'] == true,
           lowAccuracy: map['lowAccuracy'] == true,
+          lastKnown: map['lastKnown'] == true,
           accuracyMeters: rawAccuracy is num ? rawAccuracy.toDouble() : null,
           provider: map['provider'] is String
               ? map['provider'] as String
               : null,
+          ageMs: rawAge is num ? rawAge.toInt() : null,
+          durationMs: rawDuration is num ? rawDuration.toInt() : null,
+          obtainedAt: clock(),
         );
       }
       return LocationFailure(switch (result) {

@@ -4,8 +4,8 @@ import java.util.Objects;
 
 /**
  * Pure-Java coordinator for foreground location acquisition.
- * Coordinates GPS and network providers, monotonic freshness checks,
- * horizontal accuracy separation, single-flight lifecycle, and bounded timeouts.
+ * Coordinates GPS and network providers, monotonic freshness checks at selection
+ * and delivery, bounded accuracy limits, single-flight lifecycle, and permission safety.
  */
 final class LocationResolver {
     enum Issue { DENIED, BLOCKED, DISABLED, TIMEOUT, UNAVAILABLE }
@@ -20,6 +20,7 @@ final class LocationResolver {
         final float preciseAccuracyMeters;
         final float maxLiveAccuracyMeters;
         final float maxLastKnownAccuracyMeters;
+        final float maxAcceptableLowAccuracyMeters;
 
         Policy(
                 long totalTimeoutMs,
@@ -28,7 +29,8 @@ final class LocationResolver {
                 long liveMaxAgeMs,
                 float preciseAccuracyMeters,
                 float maxLiveAccuracyMeters,
-                float maxLastKnownAccuracyMeters) {
+                float maxLastKnownAccuracyMeters,
+                float maxAcceptableLowAccuracyMeters) {
             this.totalTimeoutMs = totalTimeoutMs;
             this.gpsGraceMs = gpsGraceMs;
             this.lastKnownMaxAgeMs = lastKnownMaxAgeMs;
@@ -36,6 +38,7 @@ final class LocationResolver {
             this.preciseAccuracyMeters = preciseAccuracyMeters;
             this.maxLiveAccuracyMeters = maxLiveAccuracyMeters;
             this.maxLastKnownAccuracyMeters = maxLastKnownAccuracyMeters;
+            this.maxAcceptableLowAccuracyMeters = maxAcceptableLowAccuracyMeters;
         }
 
         static Policy defaults() {
@@ -46,7 +49,8 @@ final class LocationResolver {
                     30_000L,
                     50.0f,
                     500.0f,
-                    300.0f);
+                    300.0f,
+                    1_500.0f);
         }
     }
 
@@ -150,16 +154,14 @@ final class LocationResolver {
     private Callback pending;
     private boolean awaitingPermission;
     private int generation;
+    private int permissionGeneration;
     private long requestStartNanos;
     private boolean fineAtStart;
     private boolean gpsActive;
     private boolean networkActive;
     private Sample bestLiveCandidate;
-    private long bestLiveAgeMs;
     private Sample bestLowAccuracyCandidate;
-    private long bestLowAccuracyAgeMs;
     private Sample bestLastKnownCandidate;
-    private long bestLastKnownAgeMs;
     private Runnable totalTimer;
     private Runnable graceTimer;
 
@@ -185,13 +187,17 @@ final class LocationResolver {
             startLocate(generation);
         } else {
             awaitingPermission = true;
+            permissionGeneration = generation;
             client.requestPermissions();
         }
     }
 
     void onPermissionsReturned(boolean answered) {
+        if (!awaitingPermission || pending == null || permissionGeneration != generation) {
+            return;
+        }
         awaitingPermission = false;
-        if (pending == null) return;
+        permissionGeneration = 0;
         if (client.hasCoarsePermission() || client.hasFinePermission()) {
             startLocate(generation);
         } else {
@@ -205,28 +211,25 @@ final class LocationResolver {
         if (!isValidCoordinates(sample.latitude, sample.longitude)) return;
         long ageMs = computeAgeMs(sample);
         if (ageMs < 0 || ageMs > policy.liveMaxAgeMs) return;
-        if (!sample.hasAccuracy || !Float.isFinite(sample.accuracyMeters) || sample.accuracyMeters <= 0f) {
+        if (!sample.hasAccuracy || !Float.isFinite(sample.accuracyMeters)
+                || sample.accuracyMeters <= 0f
+                || sample.accuracyMeters > policy.maxAcceptableLowAccuracyMeters) {
             return;
         }
 
         if (sample.accuracyMeters <= policy.maxLiveAccuracyMeters) {
-            if (isBetterSample(sample, ageMs, bestLiveCandidate, bestLiveAgeMs)) {
-                bestLiveCandidate = sample;
-                bestLiveAgeMs = ageMs;
-            }
-            // Immediate acceptance for GPS, or when GPS is not active, or when accuracy is already precise.
-            if (GPS.equals(sample.provider) || !gpsActive || sample.accuracyMeters <= policy.preciseAccuracyMeters) {
-                finishSample(bestLiveCandidate, bestLiveAgeMs, false);
+            bestLiveCandidate = selectBetterFresh(sample, ageMs, bestLiveCandidate, policy.liveMaxAgeMs);
+            if (bestLiveCandidate == null) return;
+            long bestAgeMs = computeAgeMs(bestLiveCandidate);
+            if (bestLiveCandidate.accuracyMeters <= policy.preciseAccuracyMeters
+                    || (!gpsActive && !fineAtStart)) {
+                finishSample(bestLiveCandidate, bestAgeMs, false);
                 return;
             }
-            // Network arrived while GPS is still active: wait a bounded grace window for GPS.
             scheduleGraceTimer(gen);
         } else {
-            // Low-accuracy live sample: keep as fallback if better than nothing.
-            if (isBetterSample(sample, ageMs, bestLowAccuracyCandidate, bestLowAccuracyAgeMs)) {
-                bestLowAccuracyCandidate = sample;
-                bestLowAccuracyAgeMs = ageMs;
-            }
+            bestLowAccuracyCandidate = selectBetterFresh(
+                    sample, ageMs, bestLowAccuracyCandidate, policy.liveMaxAgeMs);
         }
     }
 
@@ -240,8 +243,10 @@ final class LocationResolver {
         if (GPS.equals(provider)) {
             gpsActive = false;
             client.removeUpdates(GPS);
-            if (bestLiveCandidate != null) {
-                finishSample(bestLiveCandidate, bestLiveAgeMs, false);
+            Sample freshLive = takeFreshCandidate(bestLiveCandidate, policy.liveMaxAgeMs);
+            bestLiveCandidate = freshLive;
+            if (freshLive != null) {
+                finishSample(freshLive, computeAgeMs(freshLive), false);
                 return;
             }
         } else if (NETWORK.equals(provider)) {
@@ -255,6 +260,7 @@ final class LocationResolver {
 
     void cancel() {
         awaitingPermission = false;
+        permissionGeneration = 0;
         if (pending == null) return;
         finishFailure(Issue.UNAVAILABLE, "cancelled");
     }
@@ -277,11 +283,7 @@ final class LocationResolver {
         collectLastKnown(fineAtStart, coarseAtStart);
 
         if (!gpsEnabled && !networkEnabled) {
-            if (bestLastKnownCandidate != null) {
-                finishSample(bestLastKnownCandidate, bestLastKnownAgeMs, true);
-            } else {
-                finishFailure(Issue.UNAVAILABLE, "no_providers");
-            }
+            concludeLastKnownOrFail(Issue.UNAVAILABLE, "no_providers");
             return;
         }
 
@@ -289,11 +291,7 @@ final class LocationResolver {
         networkActive = networkEnabled && client.requestUpdates(NETWORK, gen);
 
         if (!gpsActive && !networkActive) {
-            if (bestLastKnownCandidate != null) {
-                finishSample(bestLastKnownCandidate, bestLastKnownAgeMs, true);
-            } else {
-                finishFailure(Issue.UNAVAILABLE, "request_failed");
-            }
+            concludeLastKnownOrFail(Issue.UNAVAILABLE, "request_failed");
             return;
         }
 
@@ -305,7 +303,6 @@ final class LocationResolver {
 
     private void collectLastKnown(boolean fine, boolean coarse) {
         bestLastKnownCandidate = null;
-        bestLastKnownAgeMs = Long.MAX_VALUE;
         if (fine) {
             considerLastKnown(client.getLastKnown(GPS), policy.maxLastKnownAccuracyMeters);
         }
@@ -323,42 +320,64 @@ final class LocationResolver {
         }
         long ageMs = computeAgeMs(sample);
         if (ageMs < 0 || ageMs > policy.lastKnownMaxAgeMs) return;
-        if (isBetterSample(sample, ageMs, bestLastKnownCandidate, bestLastKnownAgeMs)) {
-            bestLastKnownCandidate = sample;
-            bestLastKnownAgeMs = ageMs;
-        }
+        bestLastKnownCandidate = selectBetterFresh(
+                sample, ageMs, bestLastKnownCandidate, policy.lastKnownMaxAgeMs);
     }
 
     private void scheduleGraceTimer(int gen) {
         if (graceTimer != null) return;
         graceTimer = scheduler.schedule(policy.gpsGraceMs, () -> {
+            graceTimer = null;
             if (pending == null || gen != generation) return;
-            if (bestLiveCandidate != null) {
-                finishSample(bestLiveCandidate, bestLiveAgeMs, false);
+            Sample freshLive = takeFreshCandidate(bestLiveCandidate, policy.liveMaxAgeMs);
+            bestLiveCandidate = freshLive;
+            if (freshLive != null) {
+                finishSample(freshLive, computeAgeMs(freshLive), false);
             }
         });
     }
 
     private void concludeFallback(Issue fallbackIssue) {
-        if (bestLiveCandidate != null) {
-            finishSample(bestLiveCandidate, bestLiveAgeMs, false);
-        } else if (bestLowAccuracyCandidate != null) {
-            finishSample(bestLowAccuracyCandidate, bestLowAccuracyAgeMs, false);
-        } else if (bestLastKnownCandidate != null) {
-            finishSample(bestLastKnownCandidate, bestLastKnownAgeMs, true);
+        Sample freshLive = takeFreshCandidate(bestLiveCandidate, policy.liveMaxAgeMs);
+        bestLiveCandidate = freshLive;
+        if (freshLive != null) {
+            finishSample(freshLive, computeAgeMs(freshLive), false);
+            return;
+        }
+        Sample freshLow = takeFreshCandidate(bestLowAccuracyCandidate, policy.liveMaxAgeMs);
+        bestLowAccuracyCandidate = freshLow;
+        if (freshLow != null) {
+            finishSample(freshLow, computeAgeMs(freshLow), false);
+            return;
+        }
+        concludeLastKnownOrFail(
+                fallbackIssue,
+                fallbackIssue == Issue.TIMEOUT ? "timeout" : "unavailable");
+    }
+
+    private void concludeLastKnownOrFail(Issue issue, String reason) {
+        Sample freshLastKnown = takeFreshCandidate(bestLastKnownCandidate, policy.lastKnownMaxAgeMs);
+        bestLastKnownCandidate = freshLastKnown;
+        if (freshLastKnown != null) {
+            finishSample(freshLastKnown, computeAgeMs(freshLastKnown), true);
         } else {
-            finishFailure(fallbackIssue, fallbackIssue == Issue.TIMEOUT ? "timeout" : "unavailable");
+            finishFailure(issue, reason);
         }
     }
 
     private void finishSample(Sample sample, long ageMs, boolean lastKnown) {
+        long maxAllowedAge = lastKnown ? policy.lastKnownMaxAgeMs : policy.liveMaxAgeMs;
+        if (ageMs < 0 || ageMs > maxAllowedAge) {
+            finishFailure(Issue.TIMEOUT, "expired_before_delivery");
+            return;
+        }
         boolean permissionApprox = !fineAtStart;
         boolean lowAccuracy = sample.accuracyMeters > policy.preciseAccuracyMeters;
         boolean approximate = permissionApprox || lowAccuracy;
         Category category;
         if (lastKnown) {
             category = Category.LAST_KNOWN;
-        } else if (permissionApprox) {
+        } else if (permissionApprox && !lowAccuracy) {
             category = Category.APPROXIMATE;
         } else if (lowAccuracy) {
             category = Category.LOW_ACCURACY;
@@ -396,6 +415,7 @@ final class LocationResolver {
 
     private Callback cleanupAndTakeCallback() {
         generation++;
+        permissionGeneration = 0;
         awaitingPermission = false;
         if (totalTimer != null) {
             totalTimer.run();
@@ -421,6 +441,21 @@ final class LocationResolver {
         return reply;
     }
 
+    private Sample takeFreshCandidate(Sample candidate, long maxAgeMs) {
+        if (candidate == null) return null;
+        long ageMs = computeAgeMs(candidate);
+        return (ageMs >= 0 && ageMs <= maxAgeMs) ? candidate : null;
+    }
+
+    private Sample selectBetterFresh(Sample candidate, long candidateAgeMs, Sample current, long maxAgeMs) {
+        Sample freshCurrent = takeFreshCandidate(current, maxAgeMs);
+        if (freshCurrent == null) return candidate;
+        long currentAgeMs = computeAgeMs(freshCurrent);
+        if (candidate.accuracyMeters + 5.0f < freshCurrent.accuracyMeters) return candidate;
+        if (freshCurrent.accuracyMeters + 5.0f < candidate.accuracyMeters) return freshCurrent;
+        return candidateAgeMs < currentAgeMs ? candidate : freshCurrent;
+    }
+
     private long computeAgeMs(Sample sample) {
         if (sample.elapsedRealtimeNanos > 0) {
             long nowNanos = scheduler.elapsedRealtimeNanos();
@@ -443,12 +478,5 @@ final class LocationResolver {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90.0 && lat <= 90.0
                 && lon >= -180.0 && lon <= 180.0;
-    }
-
-    private static boolean isBetterSample(Sample candidate, long candidateAgeMs, Sample current, long currentAgeMs) {
-        if (current == null) return true;
-        if (candidate.accuracyMeters + 5.0f < current.accuracyMeters) return true;
-        if (current.accuracyMeters + 5.0f < candidate.accuracyMeters) return false;
-        return candidateAgeMs < currentAgeMs;
     }
 }

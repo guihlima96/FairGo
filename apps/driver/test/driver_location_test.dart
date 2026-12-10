@@ -89,6 +89,42 @@ void main() {
     expect(responses, isEmpty);
   });
 
+  testWidgets('preserva metadados de precisão, origem e expiração', (t) async {
+    var now = DateTime(2026, 12, 10, 12, 0, 0);
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+      return {
+        'latitude': -23.19,
+        'longitude': -45.88,
+        'approximate': true,
+        'permissionApproximate': true,
+        'lowAccuracy': true,
+        'lastKnown': false,
+        'accuracyMeters': 180.0,
+        'provider': 'network',
+        'ageMs': 1500,
+        'durationMs': 420,
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+    );
+    final outcome = await DriverLocation(clock: () => now).current();
+    expect(outcome, isA<LocationFix>());
+    final fix = outcome as LocationFix;
+    expect(fix.permissionApproximate, isTrue);
+    expect(fix.lowAccuracy, isTrue);
+    expect(fix.approximate, isTrue);
+    expect(fix.lastKnown, isFalse);
+    expect(fix.accuracyMeters, 180.0);
+    expect(fix.provider, 'network');
+    expect(fix.ageMs, 1500);
+    expect(fix.durationMs, 420);
+    expect(fix.category, LocationCategory.lowAccuracy);
+    expect(fix.isExpired(now), isFalse);
+    expect(fix.isExpired(now.add(const Duration(minutes: 3))), isTrue);
+  });
+
   testWidgets('rejeita coordenadas inválidas vindas da plataforma', (t) async {
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {

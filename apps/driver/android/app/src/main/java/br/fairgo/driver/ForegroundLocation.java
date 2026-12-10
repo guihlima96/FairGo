@@ -155,7 +155,7 @@ final class ForegroundLocation {
             if (listener != null && manager != null) {
                 try {
                     manager.removeUpdates(listener);
-                } catch (SecurityException ignored) {
+                } catch (SecurityException | IllegalArgumentException ignored) {
                 }
             }
         }
@@ -195,7 +195,7 @@ final class ForegroundLocation {
         }
     }
 
-    private static LocationResolver.Sample toSample(String fallbackProvider, Location loc) {
+    static LocationResolver.Sample toSample(String fallbackProvider, Location loc) {
         if (loc == null) return null;
         String provider = loc.getProvider() != null ? loc.getProvider() : fallbackProvider;
         return new LocationResolver.Sample(

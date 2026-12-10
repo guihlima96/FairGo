@@ -16,6 +16,8 @@ public final class LocationResolverTest {
         boolean gpsEnabled = true;
         boolean networkEnabled = true;
         boolean showRationale = true;
+        boolean gpsRequestResult = true;
+        boolean networkRequestResult = true;
         LocationResolver.Sample lastKnownGps;
         LocationResolver.Sample lastKnownNetwork;
         final Map<String, Integer> activeGenerations = new HashMap<>();
@@ -33,6 +35,8 @@ public final class LocationResolverTest {
         }
         @Override public boolean requestUpdates(String provider, int generation) {
             requestedProviders.add(provider);
+            boolean ok = LocationResolver.GPS.equals(provider) ? gpsRequestResult : networkRequestResult;
+            if (!ok) return false;
             activeGenerations.put(provider, generation);
             return true;
         }
@@ -292,8 +296,135 @@ public final class LocationResolverTest {
             r.onLocationSample(gen, sample(s, LocationResolver.NETWORK, -23.19, -45.88, 70.0f, 50));
             r.onProviderDisabled(gen, LocationResolver.GPS);
             check(rec.fixes.size() == 1 && LocationResolver.NETWORK.equals(rec.fixes.get(0).provider), "Buffered network fix promoted on GPS disable");
+            checkAllClean(c, s);
+        }
+
+        // 12. REV78-01: lastKnown valid at start (115s) expires during totalTimeoutMs (15s) -> TIMEOUT.
+        {
+            var c = new FakeClient();
+            var s = new FakeScheduler();
+            c.lastKnownGps = sample(s, LocationResolver.GPS, -23.19, -45.88, 20.0f, policy.lastKnownMaxAgeMs - 5_000L);
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            s.advanceMs(policy.totalTimeoutMs);
+            check(rec.issues.size() == 1 && rec.issues.get(0) == LocationResolver.Issue.TIMEOUT, "Expired lastKnown at delivery must be rejected");
+            checkAllClean(c, s);
+        }
+
+        // 13. REV78-01: live candidate received near liveMaxAgeMs (28s) expires during gpsGraceMs (4s).
+        {
+            var c = new FakeClient();
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            int netGen = c.activeGenerations.get(LocationResolver.NETWORK);
+            r.onLocationSample(netGen, sample(s, LocationResolver.NETWORK, -23.19, -45.88, 80.0f, policy.liveMaxAgeMs - 2_000L));
+            s.advanceMs(policy.gpsGraceMs);
+            check(rec.total() == 0, "Expired buffered candidate must be discarded instead of delivered");
+            s.advanceMs(policy.totalTimeoutMs);
+            check(rec.issues.size() == 1 && rec.issues.get(0) == LocationResolver.Issue.TIMEOUT, "Should time out if no fresh sample arrives");
+            checkAllClean(c, s);
+        }
+
+        // 14. REV78-02: excessively low accuracy (> maxAcceptableLowAccuracyMeters) rejected.
+        {
+            var c = new FakeClient();
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            int netGen = c.activeGenerations.get(LocationResolver.NETWORK);
+            r.onLocationSample(netGen, sample(s, LocationResolver.NETWORK, -23.19, -45.88, policy.maxAcceptableLowAccuracyMeters + 500.0f, 100));
+            s.advanceMs(policy.totalTimeoutMs);
+            check(rec.issues.size() == 1 && rec.issues.get(0) == LocationResolver.Issue.TIMEOUT, "Excessively inaccurate sample must be rejected");
+            checkAllClean(c, s);
+        }
+
+        // 15. REV78-03: GPS low accuracy (120m) buffered, then GPS precise (10m) wins immediately.
+        {
+            var c = new FakeClient();
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            int gpsGen = c.activeGenerations.get(LocationResolver.GPS);
+            r.onLocationSample(gpsGen, sample(s, LocationResolver.GPS, -23.19, -45.88, 120.0f, 50));
+            check(rec.total() == 0, "Low-accuracy GPS sample must wait briefly for refinement");
+            r.onLocationSample(gpsGen, sample(s, LocationResolver.GPS, -23.191, -45.881, 10.0f, 20));
+            check(rec.fixes.size() == 1 && rec.fixes.get(0).accuracyMeters == 10.0f, "Refined GPS sample should win immediately");
+            checkAllClean(c, s);
+        }
+
+        // 16. Provider registration failure: one fails -> other succeeds; both fail -> UNAVAILABLE.
+        {
+            var c = new FakeClient();
+            c.gpsRequestResult = false;
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            int netGen = c.activeGenerations.get(LocationResolver.NETWORK);
+            r.onLocationSample(netGen, sample(s, LocationResolver.NETWORK, -23.19, -45.88, 30.0f, 50));
+            check(rec.fixes.size() == 1 && LocationResolver.NETWORK.equals(rec.fixes.get(0).provider), "Network succeeds when GPS registration fails");
+            checkAllClean(c, s);
+
+            c.networkRequestResult = false;
+            var rec2 = new Recorder();
+            r.requestCurrent(rec2);
+            check(rec2.issues.size() == 1 && rec2.issues.get(0) == LocationResolver.Issue.UNAVAILABLE, "Both registrations failing returns UNAVAILABLE");
+            checkAllClean(c, s);
+        }
+
+        // 17. REV78-04: late permission callback from cancelled request ignored during new request.
+        {
+            var c = new FakeClient();
+            c.fine = false;
+            c.coarse = false;
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec1 = new Recorder();
+            r.requestCurrent(rec1);
+            r.cancel();
+            c.fine = true;
+            c.coarse = true;
+            var rec2 = new Recorder();
+            r.requestCurrent(rec2);
+            // Late permission callback arrives while rec2 is already locating (not awaitingPermission).
+            r.onPermissionsReturned(false);
+            check(rec2.total() == 0, "Late permission callback must not disrupt new request");
+            int gpsGen = c.activeGenerations.get(LocationResolver.GPS);
+            r.onLocationSample(gpsGen, sample(s, LocationResolver.GPS, -23.19, -45.88, 12.0f, 10));
+            check(rec2.fixes.size() == 1, "New request completes normally");
+            checkAllClean(c, s);
+        }
+
+        // 18. REV78-05: coarse permission + low accuracy preserves both flags.
+        {
+            var c = new FakeClient();
+            c.fine = false;
+            c.coarse = true;
+            var s = new FakeScheduler();
+            var r = new LocationResolver(policy, c, s);
+            var rec = new Recorder();
+            r.requestCurrent(rec);
+            int netGen = c.activeGenerations.get(LocationResolver.NETWORK);
+            r.onLocationSample(netGen, sample(s, LocationResolver.NETWORK, -23.19, -45.88, 120.0f, 50));
+            check(rec.fixes.size() == 1, "Fix expected");
+            var fix = rec.fixes.get(0);
+            check(fix.permissionApproximate && fix.lowAccuracy && fix.approximate, "Both permissionApproximate and lowAccuracy must be true");
+            check(fix.category == LocationResolver.Category.LOW_ACCURACY, "LOW_ACCURACY category expected");
+            checkAllClean(c, s);
         }
 
         System.out.println("LocationResolverTest passed");
+    }
+
+    private static void checkAllClean(FakeClient c, FakeScheduler s) {
+        check(c.activeGenerations.isEmpty(), "Active listeners must be empty after terminal state");
+        for (ScheduledTask t : s.tasks) {
+            check(t.cancelled, "All scheduled timers must be cancelled/completed after terminal state");
+        }
     }
 }

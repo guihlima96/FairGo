@@ -121,6 +121,7 @@ jobs:
             adb install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell getprop dalvik.vm.heapgrowthlimit; adb shell getprop dalvik.vm.heapsize; adb shell getprop ro.config.low_ram
             for rodada in 1 2 3; do echo "Instrumentação prévia API 29 ($rodada/3)"; adb shell am instrument -w br.fairgo.driver.test/br.fairgo.driver.PreviewInstrumentation | tee "$RUNNER_TEMP/preview-result"; grep -F 'preview=passed' "$RUNNER_TEMP/preview-result" || exit 1; done
+            adb shell am instrument -w br.fairgo.driver.test/br.fairgo.driver.LocationInstrumentation | tee "$RUNNER_TEMP/location-result"; grep -F 'location=passed' "$RUNNER_TEMP/location-result" || exit 1
             adb shell dumpsys meminfo br.fairgo.driver | head -n 45 || true
             adb shell dumpsys meminfo br.fairgo.driver:preview | head -n 30 || true
             bash test/android/map_lifecycle.sh

@@ -6,9 +6,11 @@ import '../../core/driver_location.dart';
 import 'location_panel.dart';
 
 class DriverMap extends StatefulWidget {
-  const DriverMap({super.key, this.onCamera});
+  const DriverMap({super.key, this.onCamera, this.clock, this.locationService});
 
   final ValueChanged<String>? onCamera;
+  final DateTime Function()? clock;
+  final DriverLocation? locationService;
 
   @override
   State<DriverMap> createState() => _DriverMapState();
@@ -24,6 +26,18 @@ class _DriverMapState extends State<DriverMap> {
   Future<void> center({bool recenter = false}) async {
     final position = fix;
     if (position == null) return;
+    final now = (widget.clock ?? DateTime.now)();
+    if (recenter && position.isExpired(now)) {
+      if (mounted) {
+        setState(() => fix = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Localização expirada. Consulte novamente.'),
+          ),
+        );
+      }
+      return;
+    }
     try {
       await channel?.invokeMethod<void>('showFix', {
         'latitude': position.latitude,
@@ -157,6 +171,7 @@ class _DriverMapState extends State<DriverMap> {
         children: [
           Flexible(
             child: LocationPanel(
+              service: widget.locationService ?? const DriverLocation(),
               onFix: (position) {
                 setState(() => fix = position);
                 center();

@@ -79,4 +79,70 @@ void main() {
     );
     expect(surface.gestureRecognizers, isEmpty);
   });
+
+  testWidgets('recentralizar após expiração limpa posição e solicita nova', (
+    t,
+  ) async {
+    var now = DateTime(2026, 12, 10, 12, 0, 0);
+    final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    simulateAndroidMap(
+      t,
+      created: (id) {
+        final channel = MethodChannel('br.fairgo.driver/map/$id');
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      },
+    );
+    messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+      return {
+        'latitude': -23.19,
+        'longitude': -45.88,
+        'approximate': false,
+        'ageMs': 5000,
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+    );
+
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DriverMap(
+            clock: () => now,
+            locationService: DriverLocation(clock: () => now),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Obter localização'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Recentralizar'), findsOneWidget);
+
+    // Expira a posição armazenada após mais de 2 minutos.
+    now = now.add(const Duration(minutes: 3));
+    await t.tap(find.byTooltip('Recentralizar'));
+    await t.pumpAndSettle();
+
+    expect(
+      calls.where(
+        (c) =>
+            c.method == 'showFix' &&
+            c.arguments is Map &&
+            (c.arguments as Map)['recenter'] == true,
+      ),
+      isEmpty,
+    );
+    expect(
+      find.text('Localização expirada. Consulte novamente.'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Recentralizar'), findsNothing);
+  });
 }
