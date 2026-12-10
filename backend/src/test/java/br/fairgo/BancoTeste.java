@@ -24,7 +24,8 @@ final class BancoTeste {
                 new ClassPathResource("schema.sql"),
                 new ClassPathResource("validacao.sql"),
                 new ClassPathResource("driver.sql"),
-                new ClassPathResource("identidade.sql")).execute(fonte);
+                new ClassPathResource("identidade.sql"),
+                new ClassPathResource("admin_auth.sql")).execute(fonte);
         return banco;
     }
 

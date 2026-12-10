@@ -19,27 +19,20 @@
             <span>FAIRGO</span>
             <span class="marca-tag">Administração</span>
         </div>
+        <div class="topo-sessao">
+            <span id="adminIdentificacao" class="admin-identificacao"></span>
+            <button id="sair" type="button" class="botao-secundario botao-sair">Sair</button>
+        </div>
     </div>
 </header>
-<main>
+<main hidden>
     <div class="cabecalho-pagina">
         <div>
             <h1>Análise de cadastros</h1>
             <p class="subtitulo-pagina">Fila operacional, conferência documental e registro de decisões.</p>
         </div>
+        <button id="atualizarFila" type="button">Atualizar fila</button>
     </div>
-
-    <section class="cartao cartao-acesso">
-        <form id="acesso" class="form-acesso">
-            <label class="campo-token">Token administrativo
-                <input id="token" type="password" autocomplete="off" required placeholder="Informe o token individual">
-            </label>
-            <div class="acoes-acesso">
-                <button>Atualizar fila</button>
-                <button type="reset">Limpar</button>
-            </div>
-        </form>
-    </section>
 
     <p id="aviso" class="aviso" role="status"></p>
 

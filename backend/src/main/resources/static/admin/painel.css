@@ -565,3 +565,88 @@ ul.lista-historico li {
         flex: 1 1 100%;
     }
 }
+
+.topo-sessao {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.admin-identificacao {
+    color: var(--fg-text-muted);
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.botao-sair {
+    min-height: 2.2rem;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.88rem;
+}
+
+.pagina-login {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+}
+
+.login-container {
+    width: 100%;
+    max-width: 27rem;
+    padding: 0;
+}
+
+.cartao-login {
+    padding: 1.75rem;
+    margin: 0;
+}
+
+.marca-login {
+    margin-bottom: 1.25rem;
+}
+
+.cartao-login h1 {
+    font-size: 1.5rem;
+}
+
+.form-login {
+    margin-top: 1.15rem;
+}
+
+.campo-senha {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+    margin-top: 0.35rem;
+}
+
+.campo-senha input {
+    margin-top: 0;
+    flex: 1 1 auto;
+}
+
+.botao-mostrar {
+    min-width: 5.2rem;
+    flex-shrink: 0;
+}
+
+.erro-login {
+    min-height: 1.35rem;
+    margin: 0.85rem 0 0;
+    color: #F48B8B;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.erro-login:empty {
+    display: none;
+}
+
+.botao-entrar {
+    width: 100%;
+    margin-top: 1rem;
+    min-height: 2.9rem;
+}
+
