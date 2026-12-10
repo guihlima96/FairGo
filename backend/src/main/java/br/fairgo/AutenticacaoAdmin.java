@@ -10,11 +10,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import br.fairgo.seguranca.VerificadorCredencial;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,18 +38,16 @@ class AutenticacaoAdmin {
 
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
-    private final PasswordEncoder senhas;
-    private final String hashFicticio;
+    private final VerificadorCredencial verificador;
     private final TentativasLoginAdmin tentativas;
     private final boolean producao;
 
-    AutenticacaoAdmin(JdbcTemplate db, TransactionTemplate tx, PasswordEncoder senhas,
+    AutenticacaoAdmin(JdbcTemplate db, TransactionTemplate tx, VerificadorCredencial verificador,
                       TentativasLoginAdmin tentativas,
                       @Value("${fairgo.producao:false}") boolean producao) {
         this.db = db;
         this.tx = tx;
-        this.senhas = senhas;
-        this.hashFicticio = senhas.encode(UUID.randomUUID().toString());
+        this.verificador = verificador;
         this.tentativas = tentativas;
         this.producao = producao;
     }
@@ -68,7 +66,7 @@ class AutenticacaoAdmin {
         Conta conta = contas.isEmpty() ? null : contas.getFirst();
         var reserva = tentativas.reservar(origem, conta == null ? email : conta.id().toString());
         boolean valido = conta != null && conta.ativo();
-        if (!senhas.matches(dados.senha(), valido ? conta.hash() : hashFicticio) || !valido) {
+        if (!verificador.conferir(dados.senha(), valido ? conta.hash() : null)) {
             throw new ResponseStatusException(UNAUTHORIZED);
         }
         UUID contexto = UUID.randomUUID();

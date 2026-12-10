@@ -15,7 +15,7 @@ Estes itens vêm da documentação de produto e complementam o levantamento das 
 
 ## Evolução modular e `AUD-001.0`
 
-- **Proposta C da `ARQ-803` (`ARQ-803.3`):** permanece pendente de execução a separação do caso de uso de login/sessão de `ContaDriver`, a ser conduzida junto ao desacoplamento interno do pacote `br.fairgo` sem alterar contratos REST ou fronteiras transacionais (`GOV-05`, `ACP-01` em [AUD-001.0](../auditoria/AUD-001.0.md)).
+- **Proposta C da `ARQ-803` (`ARQ-803.3`):** entregue na PR #81 com a extração de `AutenticacaoDriver`, `ConfiguracaoSenhas`, `VerificadorCredencial` e `TokenOpaco.extrairCabecalho`, preservando contratos REST, fronteiras transacionais e isolamento entre Driver e Admin; permanecem pendentes o desacoplamento interno dos demais subpacotes de `br.fairgo` (`ACP-01`), `ARQ-803.4` e `ARQ-803.5` ([AUD-001.0](../auditoria/AUD-001.0.md)).
 - **Reuso futuro por Passenger e FairGo Recharge:** preservar o monólito modular e aplicar SOLID, DRY, KISS e YAGNI — reaproveitar mecanismos neutros (núcleo documental, prova de códigos, adaptadores de notificação, cotas, transporte/sessão segura mobile e Design System `UI-001.1`) mantendo políticas de habilitação veicular, biometria de passageiro e regras financeiras/controlador de Recharge isoladas em seus próprios contextos ([identidade conceitual](../identidade-conceitual.md)).
 
 ### ARQ-FLT-001.2 — retorno documental e estado autenticado

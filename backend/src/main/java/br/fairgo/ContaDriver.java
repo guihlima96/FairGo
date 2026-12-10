@@ -28,7 +28,6 @@ class ContaDriver {
                        @NotBlank @Size(min=8,max=32) @Pattern(regexp=SENHA_SEM_ESPACOS, message="A senha não pode conter espaços.") String novaSenha) {
         @Override public String toString() { return "Redefinicao[protegida]"; }
     }
-    record Credencial(UUID id, String hash) {}
     record MinhaConta(UUID id, String nome, String email, String situacao, String cpf, String celular,
                       boolean nomeVerificado, boolean emailVerificado, boolean celularVerificado) {}
 
@@ -36,20 +35,18 @@ class ContaDriver {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
     private final PasswordEncoder senhas;
-    private final String hashFicticio;
     private final RecuperacaoDriver recuperacao;
     private final EntregaDriver entrega;
     private final TentativasDriver tentativas;
-    private final SessoesDriver sessoes;
+    private final AutenticacaoDriver autenticacao;
 
     ContaDriver(JdbcTemplate db, TransactionTemplate tx, PasswordEncoder senhas, RecuperacaoDriver recuperacao,
-                TentativasDriver tentativas, EntregaDriver entrega, SessoesDriver sessoes) {
-        this.sessoes = sessoes;
+                TentativasDriver tentativas, EntregaDriver entrega, AutenticacaoDriver autenticacao) {
+        this.autenticacao = autenticacao;
         this.entrega = entrega;
         this.db = db;
         this.tx = tx;
         this.senhas = senhas;
-        this.hashFicticio = senhas.encode(UUID.randomUUID().toString());
         this.recuperacao = recuperacao;
         this.tentativas = tentativas;
     }
@@ -83,34 +80,8 @@ class ContaDriver {
         var modos = Collections.list(req.getHeaders("FairGo-Sessao"));
         if (modos.size() > 1) throw new ResponseStatusException(BAD_REQUEST);
         boolean rotativa = modos.size() == 1;
-        if (rotativa) {
-            if (!"rotativa".equals(modos.getFirst())) throw new ResponseStatusException(BAD_REQUEST);
-            if (!sessoes.rotativaHabilitada()) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
-        }
-        String origem = req.getRemoteAddr();
-        tentativas.limitarOrigemLogin(origem);
-        String login = dados.identificador().strip().toLowerCase(Locale.ROOT);
-        String coluna = login.contains("@") ? "u.email" : "u.id";
-        Object valor = login;
-        if (coluna.equals("u.id")) {
-            try { valor = UUID.fromString(login); }
-            catch (IllegalArgumentException ex) { valor = null; }
-        }
-        var contas = db.query("SELECT u.id,c.senha_hash FROM usuarios u JOIN contas_driver c ON c.usuario_id=u.id "
-                + "WHERE u.perfil='MOTORISTA' AND " + coluna + "=?",
-                (rs,n) -> new Credencial(rs.getObject(1,UUID.class), rs.getString(2)), valor);
-        Credencial conta = contas.isEmpty() ? null : contas.get(0);
-        var reserva = tentativas.reservarLogin(origem, conta == null ? login : conta.id().toString());
-        if (!senhas.matches(dados.senha(), conta == null ? hashFicticio : conta.hash()) || conta == null)
-            throw new ResponseStatusException(UNAUTHORIZED);
-        return tx.execute(status -> {
-            // Serializa emissão de sessão e troca de senha.
-            String atual = db.queryForObject("SELECT senha_hash FROM contas_driver WHERE usuario_id=? FOR UPDATE",
-                    String.class, conta.id());
-            if (!conta.hash().equals(atual)) throw new ResponseStatusException(UNAUTHORIZED);
-            tentativas.sucesso(reserva);
-            return sessoes.emitir(conta.id(), rotativa);
-        });
+        if (rotativa && !"rotativa".equals(modos.getFirst())) throw new ResponseStatusException(BAD_REQUEST);
+        return autenticacao.autenticar(dados.identificador(), dados.senha(), req.getRemoteAddr(), rotativa);
     }
 
     @GetMapping("/me")
@@ -128,13 +99,9 @@ class ContaDriver {
     @DeleteMapping("/sessoes/atual")
     @ResponseStatus(NO_CONTENT)
     public void sair(HttpServletRequest req, Principal titular) {
-        var auths = Collections.list(req.getHeaders("Authorization"));
-        if (auths.size() != 1 || !auths.getFirst().matches("Bearer drv_[0-9a-f]{64}") || titular == null)
-            throw new ResponseStatusException(UNAUTHORIZED);
-        final UUID id;
-        try { id = UUID.fromString(titular.getName()); }
-        catch (IllegalArgumentException ex) { throw new ResponseStatusException(UNAUTHORIZED); }
-        sessoes.revogar(id, auths.getFirst().substring(7));
+        autenticacao.encerrarSessao(
+                TokenOpaco.extrairCabecalho(req, "Bearer", "drv_[0-9a-f]{64}"),
+                titular);
     }
 
     @PostMapping("/recuperacao")

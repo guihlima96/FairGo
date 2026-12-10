@@ -137,12 +137,12 @@ class Seguranca {
     }
 
     private static String autenticarPorTokenLegado(HttpServletRequest req, JdbcTemplate db) {
-        String auth = req.getHeader("Authorization");
-        if (auth == null || !auth.matches("Bearer [0-9a-f]{64}")) return null;
+        String token = TokenOpaco.extrairCabecalho(req, "Bearer", "[0-9a-f]{64}");
+        if (token == null) return null;
         var ids = db.queryForList("""
                 SELECT admin_id FROM credenciais_admin
                 WHERE digest = ? AND expira_em > CURRENT_TIMESTAMP AND NOT revogada
-                """, String.class, TokenOpaco.hash(auth.substring(7)));
+                """, String.class, TokenOpaco.hash(token));
         return ids.isEmpty() ? null : ids.getFirst();
     }
 }
