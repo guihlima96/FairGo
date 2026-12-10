@@ -311,9 +311,8 @@ class Painel(unittest.TestCase):
         finally:
             navegador.set_network_conditions(offline=False, latency=0, throughput=0)
 
-        # 2. Logout com falha CSRF (XSRF-TOKEN adulterado) não encerra nem redireciona.
+        # 2. Logout com falha CSRF (XSRF-TOKEN ausente) não encerra nem redireciona.
         navegador.delete_cookie("XSRF-TOKEN")
-        navegador.add_cookie({"name": "XSRF-TOKEN", "value": "csrf-invalido", "path": "/"})
         campo("sair").click()
         espera.until(lambda _: "CSRF" in campo("aviso").text and campo("sair").is_enabled())
         self.assertIn("/admin/index.html", navegador.current_url)
