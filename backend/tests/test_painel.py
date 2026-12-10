@@ -336,6 +336,8 @@ class Painel(unittest.TestCase):
                      and "Admin Aba B" in campo("adminIdentificacao").text)
 
         navegador.switch_to.window(aba_a)
+        if "/admin/login.html" not in navegador.current_url:
+            navegador.execute_script("window.dispatchEvent(new Event('focus'));")
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         navegador.switch_to.window(aba_b)
         self._verificar_sem_erros_csp(navegador)

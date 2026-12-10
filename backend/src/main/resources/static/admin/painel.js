@@ -196,6 +196,7 @@ setInterval(async () => {
     if (!sessaoAtiva || !linhasFila || ocupado || atualizando || document.hidden) return;
     atualizando = true;
     try {
+        await garantirContextoSessao();
         await fila();
     } catch (erro) {
         el("aviso").textContent = erro.message;
