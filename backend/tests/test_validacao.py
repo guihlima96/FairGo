@@ -48,6 +48,7 @@ class SessaoAdminHttp:
     def __init__(self, email, senha):
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.dados = None
         self.request("/api/admin/auth/sessao", 401, method="GET")
         self.dados = self.request("/api/admin/auth/login", 200, {"email": email, "senha": senha}, method="POST")
 
@@ -58,8 +59,10 @@ class SessaoAdminHttp:
         return None
 
     def request(self, path, status, data=None, method="GET", content_type="application/json",
-                extra_headers=None, incluir_csrf=True):
+                extra_headers=None, incluir_csrf=True, incluir_contexto=True):
         headers = {"Content-Type": content_type, **(extra_headers or {})}
+        if incluir_contexto and self.dados and path.startswith("/api/admin/") and "X-FairGo-Admin-Contexto" not in headers:
+            headers["X-FairGo-Admin-Contexto"] = self.dados["contexto"]
         if incluir_csrf and method not in ("GET", "HEAD"):
             xsrf = self.cookie("XSRF-TOKEN")
             if xsrf:
@@ -428,6 +431,46 @@ class Validacao(unittest.TestCase):
             capture_output=True, text=True, timeout=45
         )
         self.assertNotEqual(r_prod.returncode, 0)
+
+    def test_contexto_sessao_atomico_e_protecao_logout(self):
+        email_a = f"ctx-a-{uuid.uuid4().hex[:8]}@fairgo.local"
+        email_b = f"ctx-b-{uuid.uuid4().hex[:8]}@fairgo.local"
+        id_a = criar_conta_admin("ctx-a-" + uuid.uuid4().hex[:6], "Admin Ctx A", email_a, "SenhaCtxA!123")
+        id_b = criar_conta_admin("ctx-b-" + uuid.uuid4().hex[:6], "Admin Ctx B", email_b, "SenhaCtxB!123")
+        self.addCleanup(remover_conta_admin, id_a)
+        self.addCleanup(remover_conta_admin, id_b)
+
+        sessao_a = SessaoAdminHttp(email_a, "SenhaCtxA!123")
+        sessao_b = SessaoAdminHttp(email_b, "SenhaCtxB!123")
+        ctx_a = sessao_a.dados["contexto"]
+        self.assertNotEqual(ctx_a, sessao_b.dados["contexto"])
+
+        # Simula aba desatualizada: cookie de B com contexto esperado de A entre verificação e operação.
+        email_alvo = f"alvo-{uuid.uuid4().hex[:8]}@example.com"
+        sessao_b.request("/api/admin/usuarios", 401,
+                         {"nome": "Bloqueado", "email": email_alvo, "perfil": "PASSAGEIRO"},
+                         method="POST", extra_headers={"X-FairGo-Admin-Contexto": ctx_a})
+        self.assertEqual(sql(f"SELECT count(*) FROM usuarios WHERE email='{email_alvo}'"), "0")
+        sessao_b.request("/api/admin/validacao/pendentes", 401,
+                         extra_headers={"X-FairGo-Admin-Contexto": ctx_a})
+
+        # Logout com contexto desatualizado é rejeitado e NÃO revoga a sessão B.
+        sessao_b.request("/api/admin/auth/logout", 401, method="POST",
+                         extra_headers={"X-FairGo-Admin-Contexto": ctx_a})
+        self.assertEqual(sessao_b.request("/api/admin/auth/sessao", 200)["identificador"],
+                         sessao_b.dados["identificador"])
+
+        # Operação mutável sem cabeçalho de contexto também é rejeitada.
+        sessao_b.request("/api/admin/usuarios", 401,
+                         {"nome": "Sem Contexto", "email": email_alvo, "perfil": "PASSAGEIRO"},
+                         method="POST", incluir_contexto=False)
+        sessao_b.request("/api/admin/auth/logout", 401, method="POST", incluir_contexto=False)
+
+        # Com o contexto correto de B, a operação é concluída normalmente.
+        sessao_b.request("/api/admin/usuarios", 201,
+                         {"nome": "Permitido", "email": email_alvo, "perfil": "PASSAGEIRO"},
+                         method="POST")
+        sessao_b.request("/api/admin/auth/logout", 204, method="POST")
 
 
 if __name__ == "__main__":

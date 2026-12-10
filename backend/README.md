@@ -25,7 +25,8 @@ Execute localmente sem subir o servidor HTTP (a senha é lida do console interat
 
 ```powershell
 # Via JAR empacotado (recomendado em servidor/operação):
-java -jar backend/target/backend-*.jar `
+$jar = (Get-Item backend/target/backend-*.jar | Where-Object Name -notlike '*.original' | Select-Object -First 1).FullName
+java -jar $jar `
   --spring.main.web-application-type=none `
   --fairgo.admin.cli=criar `
   --admin.identificador=admin.inicial `
@@ -41,13 +42,13 @@ Para redefinir a senha (revogando todas as sessões anteriores) ou desativar/rea
 
 ```powershell
 # Redefinir senha e revogar sessões:
-java -jar backend/target/backend-*.jar `
+java -jar $jar `
   --spring.main.web-application-type=none `
   --fairgo.admin.cli=redefinir-senha `
   --admin.email=admin@fairgo.local
 
 # Desativar conta e revogar sessões (ou --fairgo.admin.cli=ativar para reativar):
-java -jar backend/target/backend-*.jar `
+java -jar $jar `
   --spring.main.web-application-type=none `
   --fairgo.admin.cli=desativar `
   --admin.email=admin@fairgo.local

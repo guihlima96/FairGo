@@ -26,13 +26,14 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 @RequestMapping("/api/admin/auth")
 class AutenticacaoAdmin {
     static final String COOKIE_SESSAO = "FAIRGO_ADMIN_SESSAO";
+    static final String CABECALHO_CONTEXTO = "X-FairGo-Admin-Contexto";
     private static final Duration VALIDADE_SESSAO = Duration.ofHours(8);
 
     record Login(@NotBlank @Email @Size(max = 254) String email,
                  @NotBlank @Size(max = 128) String senha) {
         @Override public String toString() { return "Login[protegido]"; }
     }
-    record Sessao(String identificador, String nome, String email) {}
+    record Sessao(String identificador, String nome, String email, String contexto) {}
     private record Conta(UUID id, String identificador, String nome, String email, String hash, boolean ativo) {}
 
     private final JdbcTemplate db;
@@ -70,6 +71,7 @@ class AutenticacaoAdmin {
         if (!senhas.matches(dados.senha(), valido ? conta.hash() : hashFicticio) || !valido) {
             throw new ResponseStatusException(UNAUTHORIZED);
         }
+        UUID contexto = UUID.randomUUID();
         String token = tx.execute(status -> {
             var atuais = db.query("""
                     SELECT senha_hash, ativo FROM contas_admin WHERE id = ? FOR UPDATE
@@ -81,24 +83,29 @@ class AutenticacaoAdmin {
             tentativas.sucesso(reserva);
             String segredo = TokenOpaco.gerar("adm_");
             db.update("""
-                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
-                    VALUES (?, ?, clock_timestamp() + interval '8 hours')
-                    """, TokenOpaco.hash(segredo), conta.id());
+                    INSERT INTO sessoes_admin (digest, admin_id, contexto, expira_em)
+                    VALUES (?, ?, ?, clock_timestamp() + interval '8 hours')
+                    """, TokenOpaco.hash(segredo), conta.id(), contexto);
             return segredo;
         });
         res.addHeader(HttpHeaders.SET_COOKIE, cookieSessao(token, VALIDADE_SESSAO, producao || req.isSecure()).toString());
-        return new Sessao(conta.identificador(), conta.nome(), conta.email());
+        return new Sessao(conta.identificador(), conta.nome(), conta.email(), contexto.toString());
     }
 
     @GetMapping("/sessao")
-    public Sessao sessao(Principal admin) {
+    public Sessao sessao(Principal admin, HttpServletRequest req) {
         if (admin == null) throw new ResponseStatusException(UNAUTHORIZED);
-        var contas = db.query("""
-                SELECT identificador, nome, email FROM contas_admin
-                WHERE identificador = ? AND ativo
-                """, (rs, n) -> new Sessao(rs.getString(1), rs.getString(2), rs.getString(3)), admin.getName());
-        if (contas.isEmpty()) throw new ResponseStatusException(UNAUTHORIZED);
-        return contas.getFirst();
+        String token = extrairCookie(req);
+        if (token == null || !token.matches("adm_[0-9a-f]{64}")) throw new ResponseStatusException(UNAUTHORIZED);
+        var sessoes = db.query("""
+                SELECT c.identificador, c.nome, c.email, s.contexto::text
+                FROM sessoes_admin s
+                JOIN contas_admin c ON c.id = s.admin_id
+                WHERE s.digest = ? AND s.expira_em > clock_timestamp() AND c.ativo
+                """, (rs, n) -> new Sessao(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)),
+                TokenOpaco.hash(token));
+        if (sessoes.isEmpty()) throw new ResponseStatusException(UNAUTHORIZED);
+        return sessoes.getFirst();
     }
 
     @PostMapping("/logout")

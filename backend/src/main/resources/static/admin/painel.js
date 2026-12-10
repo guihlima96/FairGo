@@ -34,7 +34,8 @@ if (canalSessao) {
     canalSessao.onmessage = evento => {
         const dados = evento.data;
         if (!dados || !sessaoAtiva) return;
-        if (dados.tipo === "logout" || (dados.tipo === "login" && sessaoAtual && dados.identificador !== sessaoAtual.identificador)) {
+        if (dados.tipo === "logout" || (dados.tipo === "login" && sessaoAtual
+                && (dados.identificador !== sessaoAtual.identificador || dados.contexto !== sessaoAtual.contexto))) {
             encerrarSessaoLocal(false);
         }
     };
@@ -48,12 +49,12 @@ async function garantirContextoSessao() {
     });
     if (geracao !== geracaoSessao || !sessaoAtiva) throw new Error("Sessão encerrada.");
     if (!resposta.ok) {
-        encerrarSessaoLocal();
+        encerrarSessaoLocal(false);
         throw new Error("Sessão administrativa expirada ou encerrada.");
     }
     const atual = await resposta.json();
     if (geracao !== geracaoSessao || !sessaoAtiva) throw new Error("Sessão encerrada.");
-    if (!sessaoAtual || atual.identificador !== sessaoAtual.identificador) {
+    if (!sessaoAtual || atual.identificador !== sessaoAtual.identificador || atual.contexto !== sessaoAtual.contexto) {
         encerrarSessaoLocal(false);
         throw new Error("Contexto administrativo alterado em outra aba.");
     }
@@ -107,7 +108,7 @@ async function executar(acao) {
 async function api(caminho, opcoes = {}) {
     const geracao = geracaoSessao;
     const metodo = (opcoes.method || "GET").toUpperCase();
-    const cabecalhos = {...opcoes.headers};
+    const cabecalhos = {"X-FairGo-Admin-Contexto": sessaoAtual?.contexto || "", ...opcoes.headers};
     if (metodo !== "GET" && metodo !== "HEAD") {
         cabecalhos["X-XSRF-TOKEN"] = lerCsrf();
     }
@@ -123,7 +124,7 @@ async function api(caminho, opcoes = {}) {
     }
     if (!resposta.ok) {
         if (resposta.status === 401) {
-            encerrarSessaoLocal();
+            encerrarSessaoLocal(false);
             throw new Error("Sessão administrativa expirada ou encerrada.");
         }
         const mensagens = {401: "Sessão administrativa expirada ou encerrada.",
@@ -314,10 +315,17 @@ el("sair").onclick = async () => {
             credentials: "same-origin",
             cache: "no-store",
             signal: AbortSignal.timeout(20000),
-            headers: {"X-XSRF-TOKEN": lerCsrf()}
+            headers: {
+                "X-XSRF-TOKEN": lerCsrf(),
+                "X-FairGo-Admin-Contexto": sessaoAtual?.contexto || ""
+            }
         });
-        if (resposta.ok || resposta.status === 401) {
-            encerrarSessaoLocal();
+        if (resposta.ok) {
+            encerrarSessaoLocal(true);
+            return;
+        }
+        if (resposta.status === 401) {
+            encerrarSessaoLocal(false);
             return;
         }
         if (resposta.status === 403) {

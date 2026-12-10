@@ -12,9 +12,12 @@ CREATE TABLE IF NOT EXISTS contas_admin (
 CREATE TABLE IF NOT EXISTS sessoes_admin (
     digest char(64) PRIMARY KEY,
     admin_id uuid NOT NULL REFERENCES contas_admin ON DELETE CASCADE,
+    contexto uuid NOT NULL,
     expira_em timestamptz NOT NULL,
     criada_em timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+ALTER TABLE sessoes_admin ADD COLUMN IF NOT EXISTS contexto uuid NOT NULL DEFAULT gen_random_uuid();
 
 CREATE INDEX IF NOT EXISTS sessoes_admin_admin_idx ON sessoes_admin (admin_id);
 CREATE INDEX IF NOT EXISTS sessoes_admin_expira_idx ON sessoes_admin (expira_em);

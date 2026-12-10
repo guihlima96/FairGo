@@ -5,7 +5,6 @@ import java.util.List;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +31,8 @@ class Seguranca {
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
                     + "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
+    private record SessaoAutenticada(String identificador, String contexto) {}
+
     @Bean
     SecurityFilterChain api(HttpSecurity http, JdbcTemplate db, TentativasAdmin tentativas,
                             @Value("${fairgo.admin.token-legado.habilitado:false}") boolean tokenLegadoHabilitado,
@@ -42,6 +43,7 @@ class Seguranca {
         }
         var rotasAdminProtegidas = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
         var rotasAuth = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/**");
+        var rotaLogout = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/logout");
 
         var autenticacao = new OncePerRequestFilter() {
             @Override
@@ -53,8 +55,20 @@ class Seguranca {
                     res.setStatus(429);
                     return;
                 }
-                String identificador = autenticarPorSessao(req, db);
-                if (identificador == null && tokenLegadoHabilitado) {
+                SessaoAutenticada sessao = autenticarPorSessao(req, db);
+                String identificador = null;
+                if (sessao != null) {
+                    String contexto = req.getHeader(AutenticacaoAdmin.CABECALHO_CONTEXTO);
+                    boolean exigeContexto = rotaLogout.matches(req)
+                            || (proteger && !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod()));
+                    if ((contexto != null && !sessao.contexto().equals(contexto))
+                            || (exigeContexto && contexto == null)) {
+                        if (reserva != null) tentativas.autenticado(reserva);
+                        res.setStatus(401);
+                        return;
+                    }
+                    identificador = sessao.identificador();
+                } else if (tokenLegadoHabilitado) {
                     identificador = autenticarPorTokenLegado(req, db);
                 }
                 if (identificador != null) {
@@ -111,15 +125,15 @@ class Seguranca {
                 .build();
     }
 
-    private static String autenticarPorSessao(HttpServletRequest req, JdbcTemplate db) {
+    private static SessaoAutenticada autenticarPorSessao(HttpServletRequest req, JdbcTemplate db) {
         String token = AutenticacaoAdmin.extrairCookie(req);
         if (token == null || !token.matches("adm_[0-9a-f]{64}")) return null;
-        var ids = db.queryForList("""
-                SELECT c.identificador FROM sessoes_admin s
+        var sessoes = db.query("""
+                SELECT c.identificador, s.contexto::text FROM sessoes_admin s
                 JOIN contas_admin c ON c.id = s.admin_id
                 WHERE s.digest = ? AND s.expira_em > clock_timestamp() AND c.ativo
-                """, String.class, TokenOpaco.hash(token));
-        return ids.isEmpty() ? null : ids.getFirst();
+                """, (rs, n) -> new SessaoAutenticada(rs.getString(1), rs.getString(2)), TokenOpaco.hash(token));
+        return sessoes.isEmpty() ? null : sessoes.getFirst();
     }
 
     private static String autenticarPorTokenLegado(HttpServletRequest req, JdbcTemplate db) {

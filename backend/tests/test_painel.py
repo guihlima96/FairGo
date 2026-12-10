@@ -340,6 +340,9 @@ class Painel(unittest.TestCase):
             navegador.execute_script("window.dispatchEvent(new Event('focus'));")
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         navegador.switch_to.window(aba_b)
+        navegador.refresh()
+        espera.until(lambda _: "/admin/index.html" in navegador.current_url
+                     and "Admin Aba B" in campo("adminIdentificacao").text)
         self._verificar_sem_erros_csp(navegador)
 
 
