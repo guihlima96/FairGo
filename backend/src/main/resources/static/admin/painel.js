@@ -4,6 +4,25 @@ const nomes = {MOTORISTA: "Motorista", VEICULO: "Veículo"};
 let selecionado;
 let imagemUrl;
 let ocupado = false;
+let sessaoAtiva = false;
+let controladorSessao = new AbortController();
+
+function lerCsrf() {
+    for (const parte of document.cookie.split(";")) {
+        const [nome, ...resto] = parte.trim().split("=");
+        if (nome === "XSRF-TOKEN") return decodeURIComponent(resto.join("="));
+    }
+    return "";
+}
+function encerrarSessaoLocal() {
+    sessaoAtiva = false;
+    controladorSessao.abort();
+    controladorSessao = new AbortController();
+    limpar();
+    el("adminIdentificacao").textContent = "";
+    main.hidden = true;
+    window.location.replace("/admin/login.html");
+}
 
 function fecharImagem() {
     el("visor").hidden = true;
@@ -45,13 +64,26 @@ async function executar(acao) {
     }
 }
 async function api(caminho, opcoes = {}) {
+    const metodo = (opcoes.method || "GET").toUpperCase();
+    const cabecalhos = {...opcoes.headers};
+    if (metodo !== "GET" && metodo !== "HEAD") {
+        cabecalhos["X-XSRF-TOKEN"] = lerCsrf();
+    }
+    const sinal = AbortSignal.any
+        ? AbortSignal.any([controladorSessao.signal, AbortSignal.timeout(20000)])
+        : AbortSignal.timeout(20000);
     const resposta = await fetch("/api/admin/validacao/" + caminho, {
-        ...opcoes, cache: "no-store", signal: AbortSignal.timeout(20000),
-        headers: {Authorization: "Bearer " + el("token").value.trim(), ...opcoes.headers}
+        ...opcoes, credentials: "same-origin", cache: "no-store", signal: sinal,
+        headers: cabecalhos
     });
     if (!resposta.ok) {
-        if (resposta.status === 401) limpar();
-        const mensagens = {401: "Confira o token administrativo.", 404: "Cadastro ou documento indisponível. Atualize a consulta.",
+        if (resposta.status === 401) {
+            encerrarSessaoLocal();
+            throw new Error("Sessão administrativa expirada ou encerrada.");
+        }
+        const mensagens = {401: "Sessão administrativa expirada ou encerrada.",
+            403: "Falha de verificação CSRF. Recarregue a página.",
+            404: "Cadastro ou documento indisponível. Atualize a consulta.",
             409: "Os dados ou a situação mudaram. Consulte novamente antes de registrar.",
             422: "Confira os documentos atuais e os requisitos de elegibilidade."};
         throw new Error(mensagens[resposta.status] || "Falha na solicitação. Consulte novamente.");
@@ -116,7 +148,7 @@ async function fila() {
 }
 el("filtro").onchange = mostrarFila;
 setInterval(async () => {
-    if (!linhasFila || ocupado || atualizando || document.hidden) return;
+    if (!sessaoAtiva || !linhasFila || ocupado || atualizando || document.hidden) return;
     atualizando = true;
     try {
         await fila();
@@ -164,10 +196,10 @@ async function consultar(tipo, id, nome, opcoes = {}) {
         conferir.type = "checkbox";
         conferir.value = doc.id;
         conferir.dataset.tipo = doc.tipo;
-        const preservado = Boolean(preservarConferencias
+        const preservado = Boolean(sessaoAtiva
+            && preservarConferencias
             && preservarConferencias.tipo === tipo
             && preservarConferencias.id === id
-            && preservarConferencias.token === el("token").value.trim()
             && preservarConferencias.revisoes.has(doc.id));
         conferir.disabled = !preservado;
         conferir.checked = preservado;
@@ -221,16 +253,25 @@ function mostrarOrientacao() {
     if (documentos.length === 1) el("docPublico").value = documentos[0].id;
 }
 el("codigoPublico").onchange = mostrarOrientacao;
-el("acesso").onsubmit = e => {
-    e.preventDefault();
+el("atualizarFila").onclick = () => {
     executar(async () => { limparDetalhe(); await fila(); el("aviso").textContent = "Fila atualizada."; });
 };
-el("acesso").onreset = limpar;
-el("token").oninput = limpar;
+el("sair").onclick = async () => {
+    try {
+        await fetch("/api/admin/auth/logout", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: {"X-XSRF-TOKEN": lerCsrf()}
+        });
+    } finally {
+        encerrarSessaoLocal();
+    }
+};
 el("fechar").onclick = fecharImagem;
 el("busca").onsubmit = e => {
     e.preventDefault();
-    if (el("token").reportValidity()) executar(() => consultar(el("tipo").value, el("codigo").value,
+    if (sessaoAtiva) executar(() => consultar(el("tipo").value, el("codigo").value,
         nomes[el("tipo").value] + " · " + el("codigo").value));
 };
 el("conferencia").onsubmit = e => {
@@ -242,13 +283,12 @@ el("conferencia").onsubmit = e => {
         el("aviso").textContent = "Abra e marque a CNH e a foto comparadas."; return;
     }
     const resultado = el("parecer").value;
-    const token = el("token").value.trim();
     const revisoesConferidas = new Set(Array.from(marcados, c => c.value));
     if (!window.confirm("Registrar a conferência visual de " + el("titulo").textContent + "?")) return;
     executar(async () => {
         await api(rota + "/conferencias-identidade", {method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify({versaoNome, revisaoCnh: revisoes.CNH, revisaoFoto: revisoes.FOTO_PERFIL, resultado})});
-        await consultar(tipo, id, nome, {preservarConferencias: {tipo, id, token, revisoes: revisoesConferidas}});
+        await consultar(tipo, id, nome, {preservarConferencias: {tipo, id, revisoes: revisoesConferidas}});
         el("aviso").textContent = "Conferência registrada.";
     });
 };
@@ -290,4 +330,27 @@ el("decisao").onsubmit = e => {
         el("aviso").textContent = "Decisão registrada.";
     });
 };
-window.addEventListener("pagehide", () => { limpar(); el("token").value = ""; });
+window.addEventListener("pagehide", () => {
+    controladorSessao.abort();
+    limpar();
+});
+
+(async function iniciarSessao() {
+    try {
+        const resposta = await fetch("/api/admin/auth/sessao", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+        if (!resposta.ok) {
+            window.location.replace("/admin/login.html");
+            return;
+        }
+        const sessao = await resposta.json();
+        el("adminIdentificacao").textContent = sessao.nome + " (" + sessao.identificador + ")";
+        sessaoAtiva = true;
+        main.hidden = false;
+        await executar(async () => { await fila(); el("aviso").textContent = "Fila atualizada."; });
+    } catch {
+        window.location.replace("/admin/login.html");
+    }
+})();

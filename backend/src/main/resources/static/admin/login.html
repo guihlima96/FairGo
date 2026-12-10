@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Entrar · FairGo Admin</title>
+    <link rel="stylesheet" href="painel.css">
+</head>
+<body class="pagina-login">
+<main class="login-container">
+    <section class="cartao cartao-login" aria-labelledby="titulo-login">
+        <div class="marca marca-login">
+            <span class="marca-simbolo" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path d="M6 4h12v3.2H9.5v3.4h6.8v3.1H9.5V20H6V4Z" fill="#FFFFFF"/>
+                    <rect x="13.5" y="10.6" width="4.5" height="3.1" rx="1" fill="#679BFF"/>
+                </svg>
+            </span>
+            <span>FAIRGO</span>
+            <span class="marca-tag">Administração</span>
+        </div>
+
+        <h1 id="titulo-login">Acesso administrativo</h1>
+        <p class="subtitulo-pagina">Entre com seu e-mail e senha individuais.</p>
+
+        <form id="login" class="form-login">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" autocomplete="username" required maxlength="254" placeholder="admin@fairgo.local">
+
+            <label for="senha">Senha</label>
+            <div class="campo-senha">
+                <input id="senha" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
+                <button id="alternarSenha" type="button" class="botao-secundario botao-mostrar" aria-pressed="false">Mostrar</button>
+            </div>
+
+            <p id="erro" class="erro-login" role="alert"></p>
+
+            <button id="entrar" type="submit" class="botao-entrar">Entrar</button>
+        </form>
+    </section>
+</main>
+<script src="login.js"></script>
+</body>
+</html>

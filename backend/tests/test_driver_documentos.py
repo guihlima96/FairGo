@@ -13,7 +13,9 @@ from threading import Barrier
 from uuid import UUID
 
 from test_driver import cadastro
-from test_validacao import TOKEN, DIGEST, URL, call, decidir, enviar_arquivo, pdf_teste, request, sql
+from test_validacao import (TOKEN, URL, SessaoAdminHttp, call, criar_conta_admin, decidir,
+                            definir_sessao_admin, enviar_arquivo, pdf_teste, remover_conta_admin,
+                            request, sql)
 
 
 class DocumentosDriver(unittest.TestCase):
@@ -22,12 +24,16 @@ class DocumentosDriver(unittest.TestCase):
         if not os.environ["PGDATABASE"].endswith("_test"):
             raise RuntimeError("Use banco exclusivo com sufixo _test")
         sql("DELETE FROM limites_driver")
-        sql(f"INSERT INTO credenciais_admin VALUES ('{DIGEST}','admin-integracao',now()+interval '10 minutes',false)")
+        cls.admin_email = f"integracao-{uuid.uuid4().hex[:8]}@fairgo.local"
+        cls.admin_senha = "SenhaIntegracao!123"
+        cls.admin_id = criar_conta_admin("admin-integracao", "Admin Integracao", cls.admin_email, cls.admin_senha)
+        definir_sessao_admin(SessaoAdminHttp(cls.admin_email, cls.admin_senha))
         sql("INSERT INTO limites_municipais VALUES ('0000002',11) ON CONFLICT DO NOTHING")
 
     @classmethod
     def tearDownClass(cls):
-        sql(f"DELETE FROM credenciais_admin WHERE digest='{DIGEST}'")
+        definir_sessao_admin(None)
+        remover_conta_admin(cls.admin_id)
 
     def motorista(self):
         dados = cadastro()

@@ -149,19 +149,27 @@ class Driver(unittest.TestCase):
                              "Credencial presente no log")
 
     def test_email_de_cadastro_admin_e_driver(self):
-        admin = secrets.token_hex(32)
-        digest = hashlib.sha256(admin.encode()).hexdigest()
-        sql(f"INSERT INTO credenciais_admin VALUES ('{digest}','teste-email',now()+interval '1 hour',false)")
+        from test_validacao import SessaoAdminHttp, criar_conta_admin, remover_conta_admin
+        admin_email = f"email-adm-{uuid.uuid4().hex[:8]}@fairgo.local"
+        admin_senha = "SenhaEmail!123"
+        admin_id = criar_conta_admin("teste-email", "Admin Email", admin_email, admin_senha)
+        self.addCleanup(remover_conta_admin, admin_id)
+        sessao_admin = SessaoAdminHttp(admin_email, admin_senha)
         admin_url = "/api/admin/usuarios"
         driver_url = "/api/driver/contas"
-        for rota, token in ((admin_url, admin), (driver_url, None)):
+        for rota, eh_admin in ((admin_url, True), (driver_url, False)):
             dados = cadastro()
             email = dados["email"]
-            corpo = ({"nome": dados["nome"], "perfil": "PASSAGEIRO"} if token else dados)
+            corpo = ({"nome": dados["nome"], "perfil": "PASSAGEIRO"} if eh_admin else dados)
             for valor in (" " + email + " ", "invalido"):
-                self.assertEqual(api("POST", rota, dict(corpo, email=valor), token)[0], 400)
-            status, resultado = api("POST", rota, dict(corpo, email=email.upper()), token)
-            self.assertEqual(status, 201)
+                status = sessao_admin.request(rota, 400, dict(corpo, email=valor), "POST") if eh_admin else api("POST", rota, dict(corpo, email=valor))[0]
+                if not eh_admin:
+                    self.assertEqual(status, 400)
+            if eh_admin:
+                resultado = sessao_admin.request(rota, 201, dict(corpo, email=email.upper()), "POST")
+            else:
+                status, resultado = api("POST", rota, dict(corpo, email=email.upper()))
+                self.assertEqual(status, 201)
             self.assertEqual(resultado["situacao"], "PENDENTE")
             titular = resultado["id"]
             self.assertEqual(sql(f"SELECT email FROM usuarios WHERE id='{titular}'"), email)

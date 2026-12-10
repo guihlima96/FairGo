@@ -7,7 +7,9 @@ import uuid
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import Select, WebDriverWait
-from test_validacao import URL, TOKEN, DIGEST, call, upload, sql, pdf_teste
+from test_validacao import (SessaoAdminHttp, URL, call, criar_conta_admin,
+                            definir_sessao_admin, pdf_teste, remover_conta_admin,
+                            sql, upload)
 
 
 class Painel(unittest.TestCase):
@@ -21,9 +23,36 @@ class Painel(unittest.TestCase):
         opcoes.add_argument("--no-first-run")
         opcoes.add_argument("--disable-background-networking")
         opcoes.add_argument("--window-size=1440,1080")
+        opcoes.set_capability("goog:loggingPrefs", {"browser": "SEVERE"})
         navegador = webdriver.Chrome(options=opcoes)
         self.addCleanup(navegador.quit)
         return navegador
+
+    def _login_navegador(self, navegador, espera, email, senha, identificador):
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+        navegador.get(URL + "/admin/index.html")
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        campo("email").send_keys(email)
+        campo("senha").send_keys("SenhaIncorreta!999")
+        campo("alternarSenha").click()
+        self.assertEqual(campo("senha").get_attribute("type"), "text")
+        campo("alternarSenha").click()
+        self.assertEqual(campo("senha").get_attribute("type"), "password")
+        campo("entrar").click()
+        espera.until(lambda _: "inválidos" in campo("erro").text)
+
+        campo("senha").clear()
+        campo("senha").send_keys(senha)
+        campo("entrar").click()
+        espera.until(lambda _: "/admin/index.html" in navegador.current_url
+                     and identificador in campo("adminIdentificacao").text
+                     and campo("aviso").text == "Fila atualizada.")
+        self.assertEqual(navegador.execute_script("return localStorage.length + sessionStorage.length;"), 0)
+
+    def _verificar_sem_erros_csp(self, navegador):
+        graves = [e["message"] for e in navegador.get_log("browser")
+                  if "Content Security Policy" in e.get("message", "") or "Refused to" in e.get("message", "")]
+        self.assertEqual(graves, [])
 
     def _abrir_cadastro(self, navegador, espera, descricao):
         campo = lambda id_el: navegador.find_element(By.ID, id_el)
@@ -48,8 +77,13 @@ class Painel(unittest.TestCase):
 
     def test_revisao_no_navegador(self):
         self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
-        sql(f"INSERT INTO credenciais_admin VALUES ('{DIGEST}','painel-teste',now()+interval '10 minutes',false)")
-        self.addCleanup(sql, f"DELETE FROM credenciais_admin WHERE digest='{DIGEST}'")
+        admin_email = f"painel-teste-{uuid.uuid4().hex[:8]}@fairgo.local"
+        admin_senha = "SenhaPainel!123"
+        admin_id = criar_conta_admin("painel-teste", "Operador Painel", admin_email, admin_senha)
+        self.addCleanup(remover_conta_admin, admin_id)
+        definir_sessao_admin(SessaoAdminHttp(admin_email, admin_senha))
+        self.addCleanup(definir_sessao_admin, None)
+
         nome = "Motorista " + uuid.uuid4().hex
         motorista = call("usuarios", 201, {"nome": nome, "email": uuid.uuid4().hex + "@example.com",
                                            "perfil": "MOTORISTA"}, "POST")["id"]
@@ -83,11 +117,16 @@ class Painel(unittest.TestCase):
         def campo(id_elemento):
             return navegador.find_element(By.ID, id_elemento)
 
-        navegador.get(URL + "/admin/index.html")
-        campo("token").send_keys(TOKEN)
-        campo("acesso").find_element(By.TAG_NAME, "button").click()
+        self._login_navegador(navegador, espera, admin_email, admin_senha, "painel-teste")
         espera.until(lambda _: placa in campo("prontos").text)
         self.assertTrue(entrada(veiculo)["prontoParaAnalise"])
+
+        # Preservação da sessão após atualizar a página.
+        navegador.refresh()
+        espera.until(lambda _: "/admin/index.html" in navegador.current_url
+                     and "painel-teste" in campo("adminIdentificacao").text
+                     and placa in campo("prontos").text)
+
         filtro = Select(campo("filtro"))
         filtro.select_by_value("VEICULO")
         self.assertNotIn(nome, campo("fila").text)
@@ -112,7 +151,7 @@ class Painel(unittest.TestCase):
             conferir_identidade = descricao == nome and resultado == "APROVADO"
             if conferir_identidade:
                 upload("validacao/MOTORISTA/" + motorista, "RESIDENCIA", image=pdf_teste())
-                campo("acesso").find_element(By.TAG_NAME, "button").click()
+                campo("atualizarFila").click()
                 espera.until(lambda _: campo("aviso").text == "Fila atualizada." and nome in campo("prontos").text)
             self._abrir_cadastro(navegador, espera, descricao)
             linhas = campo("documentos").find_elements(By.TAG_NAME, "li")
@@ -155,11 +194,22 @@ class Painel(unittest.TestCase):
         espera.until(lambda _: campo("aviso").text == "Conferência registrada.")
         self.assertIn("CONFERE", campo("vigencia").text)
         self.assertIn("APROVADO", campo("situacao").text)
+        self._verificar_sem_erros_csp(navegador)
+
+        # Logout encerra sessão e redireciona ao login.
+        campo("sair").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        navegador.get(URL + "/admin/index.html")
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
 
     def test_preservacao_e_invalidacao_conferencia_documental(self):
         self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
-        sql(f"INSERT INTO credenciais_admin VALUES ('{DIGEST}','painel-adm-001',now()+interval '10 minutes',false)")
-        self.addCleanup(sql, f"DELETE FROM credenciais_admin WHERE digest='{DIGEST}'")
+        admin_email = f"painel-adm-{uuid.uuid4().hex[:8]}@fairgo.local"
+        admin_senha = "SenhaAdm001!123"
+        admin_id = criar_conta_admin("painel-adm-001", "Operador ADM-001", admin_email, admin_senha)
+        self.addCleanup(remover_conta_admin, admin_id)
+        definir_sessao_admin(SessaoAdminHttp(admin_email, admin_senha))
+        self.addCleanup(definir_sessao_admin, None)
 
         def criar_motorista_pronto(prefixo):
             nome = prefixo + " " + uuid.uuid4().hex
@@ -180,9 +230,7 @@ class Painel(unittest.TestCase):
         def checkbox_doc(tipo):
             return campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='" + tipo + "']]//input")
 
-        navegador.get(URL + "/admin/index.html")
-        campo("token").send_keys(TOKEN)
-        campo("acesso").find_element(By.TAG_NAME, "button").click()
+        self._login_navegador(navegador, espera, admin_email, admin_senha, "painel-adm-001")
         espera.until(lambda _: nome_a in campo("prontos").text and nome_b in campo("prontos").text)
 
         # 1. Abre e marca todos os documentos do Motorista A e registra conferência de identidade.
@@ -230,19 +278,11 @@ class Painel(unittest.TestCase):
             self.assertFalse(checkbox_doc(tipo).is_enabled())
             self.assertFalse(checkbox_doc(tipo).is_selected())
 
-        # 4. Trocar token ou encerrar sessão limpa as marcações.
-        for tipo in ("CNH", "FOTO_PERFIL"):
-            linha = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='" + tipo + "']]")
-            self._conferir_documento(navegador, espera, linha)
-        Select(campo("parecer")).select_by_value("CONFERE")
-        campo("conferencia").find_element(By.TAG_NAME, "button").click()
-        navegador.switch_to.alert.accept()
-        espera.until(lambda _: campo("aviso").text == "Conferência registrada.")
-        self.assertTrue(checkbox_doc("CNH").is_selected())
-
-        campo("token").send_keys("x")
-        espera.until(lambda _: not campo("resultado").is_displayed())
-        self.assertEqual(campo("documentos").find_elements(By.TAG_NAME, "li"), [])
+        # 4. Revogar a sessão no banco limpa e redireciona para a tela de login.
+        sql(f"DELETE FROM sessoes_admin WHERE admin_id='{admin_id}'")
+        campo("atualizarFila").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        self._verificar_sem_erros_csp(navegador)
 
 
 if __name__ == "__main__":

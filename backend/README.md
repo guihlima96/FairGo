@@ -17,22 +17,32 @@ A inicialização adiciona tabelas às existentes. A chave perdida torna os docu
 
 ## Identidade administrativa
 
-Cada pessoa recebe um token aleatório individual com prazo e revogação. A API aceita apenas o cabeçalho `Authorization: Bearer <token>`. Para gerar localmente um token e seu digest, execute no computador do operador autorizado (Python 3):
+O acesso ao painel administrativo (`/admin/login.html` e `/admin/index.html`) utiliza contas individuais em `contas_admin` (e-mail normalizado e senha com PBKDF2-HMAC-SHA256 via `DerivacaoLimitada`), com sessão opaca em `sessoes_admin` entregue por cookie `FAIRGO_ADMIN_SESSAO` (`HttpOnly`, `SameSite=Lax`, `Secure` em HTTPS, validade de 8 horas) e proteção CSRF (`XSRF-TOKEN` / `X-XSRF-TOKEN`). Não há cadastro público nem senhas padrão.
+
+### Criação do primeiro administrador e recuperação local
+
+Execute localmente sem subir o servidor HTTP (a senha é lida do console interativo ou da variável `FAIRGO_ADMIN_SENHA`, nunca por argumento de linha de comando):
 
 ```powershell
-python -c "import secrets,hashlib; t=secrets.token_hex(32); print('Token:',t); print('Digest:',hashlib.sha256(t.encode()).hexdigest())"
+mvn -f backend/pom.xml spring-boot:run `
+  "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=criar --admin.identificador=admin.inicial --admin.nome=Administrador Inicial --admin.email=admin@fairgo.local"
 ```
 
-Entregue o token pelo canal de segredos da equipe. No psql, como responsável pelo provisionamento, insira **apenas o digest** e uma identidade única da pessoa. Exemplo com prompts:
+Para redefinir a senha (revogando todas as sessões anteriores) ou desativar/reativar a conta:
 
-```sql
-\prompt 'Digest SHA-256: ' digest
-\prompt 'Identificador individual: ' pessoa
-INSERT INTO credenciais_admin (digest,admin_id,expira_em)
-VALUES (:'digest', :'pessoa', now()+interval '8 hours');
+```powershell
+# Redefinir senha e revogar sessões:
+mvn -f backend/pom.xml spring-boot:run `
+  "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=redefinir-senha --admin.email=admin@fairgo.local"
+
+# Desativar conta e revogar sessões:
+mvn -f backend/pom.xml spring-boot:run `
+  "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=desativar --admin.email=admin@fairgo.local"
 ```
 
-Para revogar, execute `UPDATE credenciais_admin SET revogada=true WHERE digest=:'digest';`. O próximo pedido já consulta a revogação. Os antigos POST /api/admin/usuarios e POST /api/admin/veiculos mantêm seus corpos, respostas e códigos. Clientes que usavam Basic precisam enviar o token. As antigas variáveis FAIRGO_ADMIN_USER/PASSWORD são dispensadas.
+### Transição das credenciais manuais legadas
+
+O mecanismo legado `credenciais_admin` (`Authorization: Bearer <token>`) permanece **desabilitado por padrão** (`fairgo.admin.token-legado.habilitado=false`), impedindo o contorno da autenticação por e-mail e senha em produção. Caso haja necessidade transitória durante migração de automações internas, habilite explicitamente `FAIRGO_ADMIN_TOKEN_LEGADO_HABILITADO=true` apenas no ambiente controlado e remova após concluir a migração. Os antigos POST /api/admin/usuarios e POST /api/admin/veiculos mantêm seus corpos, respostas e códigos.
 
 ## Conferência manual
 
@@ -72,7 +82,7 @@ python backend/tests/test_validacao.py
 
 Documentos ficam em PostgreSQL como bytes cifrados com AES-256-GCM, nonce aleatório por gravação e vínculo autenticado ao cadastro e tipo. O servidor identifica, decodifica e recodifica JPEG, descartando metadados e o nome original. Para PDF, um processo separado renderiza até dez páginas e reconstrói um arquivo com imagens das páginas. A cópia visual descarta metadados originais, ações, anexos e links interativos. Assinaturas digitais do original não são preservadas. A entrada e a saída trafegam por pipes em memória. A conversão ocorre antes da transação que grava a revisão e reabre o cadastro. A coluna formato identifica JPEG e PDF nas novas gravações. Documentos JPEG anteriores e cópias PDF já normalizadas continuam legíveis. PDFs brutos da versão intermediária de desenvolvimento exigem reenvio. Cada conversão tem até 15 segundos, heap de 160 MiB, lado maior de até 1800 pixels e saída de até 4 MiB. Há duas conversões simultâneas por instância. Cópias acima de 4 MiB retornam HTTP 413. O processo filho compartilha as permissões de disco e rede do usuário do backend. Em produção, use container com usuário sem privilégios, escrita restrita e rede limitada aos serviços necessários. Antes de liberar o Driver, valide manualmente legibilidade e tempo de conversão no ambiente de destino com CNH digital e comprovante digitalizado autorizados, incluindo documento de dez páginas. Registre apenas tempos, tamanhos e resultado da leitura. Downloads administrativos usam no-store. Dados completos de CNH, CRLV e laudos permanecem dentro da imagem. Não registrar tokens, imagens ou corpos multipart nos logs.
 
-Em produção use HTTPS, banco em rede privada, cofre de segredos e backup testado. Aplique, em ordem, `schema.sql`, `validacao.sql` e `driver.sql` com credencial de migração e defina SPRING_SQL_INIT_MODE=never na aplicação. Conceda à conta da API SELECT em credenciais_admin e limites_municipais, SELECT/INSERT em decisoes_cadastro, uso na sequência e apenas as permissões de leitura e gravação necessárias nas tabelas de cadastro. Restrinja provisionamento e alteração do histórico a funções operacionais separadas.
+Em produção use HTTPS, banco em rede privada, cofre de segredos e backup testado. Aplique, em ordem, `schema.sql`, `validacao.sql`, `driver.sql`, `identidade.sql` e `admin_auth.sql` com credencial de migração e defina SPRING_SQL_INIT_MODE=never na aplicação. Conceda à conta da API SELECT/INSERT/UPDATE em `contas_admin` (ou SELECT/UPDATE conforme política de provisionamento), SELECT/INSERT/DELETE em `sessoes_admin`, SELECT em `limites_municipais`, SELECT/INSERT em `decisoes_cadastro`, uso na sequência e apenas as permissões de leitura e gravação necessárias nas tabelas de cadastro. Restrinja provisionamento e alteração do histórico a funções operacionais separadas.
 
 A conferência é manual. Autenticidade, suspensão de CNH, situação oficial de CRLV, emissão de antecedentes e confirmação do laudo dependem de consulta ao emissor ou de integração autorizada. Também ficam para operação posterior atualização oficial por município, antivírus externo, política de retenção e revalidação anual agendada. O status reflete a última decisão registrada.
 
