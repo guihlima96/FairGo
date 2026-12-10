@@ -319,14 +319,16 @@ class Painel(unittest.TestCase):
 
         # Refresh restaura XSRF-TOKEN válido e mantém sessão ativa.
         navegador.refresh()
-        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text)
+        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text
+                     and campo("aviso").text == "Fila atualizada.")
 
         # 3. Troca de administrador entre duas abas encerra contexto da aba anterior.
         aba_a = navegador.current_window_handle
         navegador.switch_to.new_window("tab")
         aba_b = navegador.current_window_handle
         navegador.get(URL + "/admin/index.html")
-        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text)
+        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text
+                     and campo("aviso").text == "Fila atualizada.")
         campo("sair").click()
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         campo("email").send_keys(email_b)
