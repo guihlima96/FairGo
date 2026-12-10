@@ -173,8 +173,7 @@ class Driver(unittest.TestCase):
             self.assertEqual(resultado["situacao"], "PENDENTE")
             titular = resultado["id"]
             self.assertEqual(sql(f"SELECT email FROM usuarios WHERE id='{titular}'"), email)
-            self.assertEqual(api("POST", admin_url, {"nome": "Teste", "perfil": "PASSAGEIRO",
-                                                      "email": email}, admin)[0], 409)
+            sessao_admin.request(admin_url, 409, {"nome": "Teste", "perfil": "PASSAGEIRO", "email": email}, "POST")
             self.assertEqual(api("POST", driver_url, dict(cadastro(), email=email))[0], 409)
         tentativa = dict(cadastro(), cpf=dados["cpf"])
         self.assertEqual(api("POST", driver_url, tentativa)[0], 409)
