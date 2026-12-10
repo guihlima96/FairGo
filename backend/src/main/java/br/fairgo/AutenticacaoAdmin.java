@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,14 +40,17 @@ class AutenticacaoAdmin {
     private final PasswordEncoder senhas;
     private final String hashFicticio;
     private final TentativasLoginAdmin tentativas;
+    private final boolean producao;
 
     AutenticacaoAdmin(JdbcTemplate db, TransactionTemplate tx, PasswordEncoder senhas,
-                      TentativasLoginAdmin tentativas) {
+                      TentativasLoginAdmin tentativas,
+                      @Value("${fairgo.producao:false}") boolean producao) {
         this.db = db;
         this.tx = tx;
         this.senhas = senhas;
         this.hashFicticio = senhas.encode(UUID.randomUUID().toString());
         this.tentativas = tentativas;
+        this.producao = producao;
     }
 
     @PostMapping("/login")
@@ -82,7 +86,7 @@ class AutenticacaoAdmin {
                     """, TokenOpaco.hash(segredo), conta.id());
             return segredo;
         });
-        res.addHeader(HttpHeaders.SET_COOKIE, cookieSessao(token, VALIDADE_SESSAO, req.isSecure()).toString());
+        res.addHeader(HttpHeaders.SET_COOKIE, cookieSessao(token, VALIDADE_SESSAO, producao || req.isSecure()).toString());
         return new Sessao(conta.identificador(), conta.nome(), conta.email());
     }
 
@@ -104,7 +108,7 @@ class AutenticacaoAdmin {
         if (token != null && token.matches("adm_[0-9a-f]{64}")) {
             db.update("DELETE FROM sessoes_admin WHERE digest = ?", TokenOpaco.hash(token));
         }
-        res.addHeader(HttpHeaders.SET_COOKIE, cookieSessao("", Duration.ZERO, req.isSecure()).toString());
+        res.addHeader(HttpHeaders.SET_COOKIE, cookieSessao("", Duration.ZERO, producao || req.isSecure()).toString());
     }
 
     @ExceptionHandler(br.fairgo.seguranca.DerivacaoLimitada.Saturada.class)

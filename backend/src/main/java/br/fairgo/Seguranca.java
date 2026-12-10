@@ -5,6 +5,8 @@ import java.util.List;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,6 +26,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class Seguranca {
     private static final String CSP_ADMIN =
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
@@ -31,8 +34,12 @@ class Seguranca {
 
     @Bean
     SecurityFilterChain api(HttpSecurity http, JdbcTemplate db, TentativasAdmin tentativas,
-                            @Value("${fairgo.admin.token-legado.habilitado:false}") boolean tokenLegadoHabilitado)
+                            @Value("${fairgo.admin.token-legado.habilitado:false}") boolean tokenLegadoHabilitado,
+                            @Value("${fairgo.producao:false}") boolean producao)
             throws Exception {
+        if (producao && tokenLegadoHabilitado) {
+            throw new IllegalStateException("Credenciais administrativas legadas não podem ser habilitadas em produção.");
+        }
         var rotasAdminProtegidas = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
         var rotasAuth = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/**");
 
@@ -72,6 +79,10 @@ class Seguranca {
 
         var repositorioCsrf = CookieCsrfTokenRepository.withHttpOnlyFalse();
         repositorioCsrf.setCookiePath("/");
+        repositorioCsrf.setCookieCustomizer(c -> {
+            c.sameSite("Lax");
+            if (producao) c.secure(true);
+        });
         var handlerCsrf = new CsrfTokenRequestAttributeHandler();
         handlerCsrf.setCsrfRequestAttributeName(null);
 

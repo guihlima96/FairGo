@@ -24,6 +24,15 @@ O acesso ao painel administrativo (`/admin/login.html` e `/admin/index.html`) ut
 Execute localmente sem subir o servidor HTTP (a senha é lida do console interativo ou da variável `FAIRGO_ADMIN_SENHA`, nunca por argumento de linha de comando):
 
 ```powershell
+# Via JAR empacotado (recomendado em servidor/operação):
+java -jar backend/target/backend-*.jar `
+  --spring.main.web-application-type=none `
+  --fairgo.admin.cli=criar `
+  --admin.identificador=admin.inicial `
+  --admin.nome="Administrador Inicial" `
+  --admin.email=admin@fairgo.local
+
+# Via Maven em desenvolvimento:
 mvn -f backend/pom.xml spring-boot:run `
   "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=criar --admin.identificador=admin.inicial --admin.nome=Administrador Inicial --admin.email=admin@fairgo.local"
 ```
@@ -32,17 +41,23 @@ Para redefinir a senha (revogando todas as sessões anteriores) ou desativar/rea
 
 ```powershell
 # Redefinir senha e revogar sessões:
-mvn -f backend/pom.xml spring-boot:run `
-  "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=redefinir-senha --admin.email=admin@fairgo.local"
+java -jar backend/target/backend-*.jar `
+  --spring.main.web-application-type=none `
+  --fairgo.admin.cli=redefinir-senha `
+  --admin.email=admin@fairgo.local
 
-# Desativar conta e revogar sessões:
-mvn -f backend/pom.xml spring-boot:run `
-  "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --fairgo.admin.cli=desativar --admin.email=admin@fairgo.local"
+# Desativar conta e revogar sessões (ou --fairgo.admin.cli=ativar para reativar):
+java -jar backend/target/backend-*.jar `
+  --spring.main.web-application-type=none `
+  --fairgo.admin.cli=desativar `
+  --admin.email=admin@fairgo.local
 ```
 
-### Transição das credenciais manuais legadas
+### Homologação local vs produção e transição das credenciais legadas
 
-O mecanismo legado `credenciais_admin` (`Authorization: Bearer <token>`) permanece **desabilitado por padrão** (`fairgo.admin.token-legado.habilitado=false`), impedindo o contorno da autenticação por e-mail e senha em produção. Caso haja necessidade transitória durante migração de automações internas, habilite explicitamente `FAIRGO_ADMIN_TOKEN_LEGADO_HABILITADO=true` apenas no ambiente controlado e remova após concluir a migração. Os antigos POST /api/admin/usuarios e POST /api/admin/veiculos mantêm seus corpos, respostas e códigos.
+- **Homologação local (`fairgo.producao=false`):** permite execução em `http://127.0.0.1:8080` com cookies sem `Secure` apenas quando `req.isSecure()` for falso.
+- **Produção (`FAIRGO_PRODUCAO=true`):** exige HTTPS, força `Secure=true` nos cookies `FAIRGO_ADMIN_SESSAO` e `XSRF-TOKEN` e **recusa iniciar a aplicação** caso `fairgo.admin.token-legado.habilitado=true` seja habilitado inadvertidamente. Antes de colocar atrás de proxy reverso com terminação TLS, revisar `server.forward-headers-strategy`, restringir acesso direto ao backend e limpar cabeçalhos encaminhados fornecidos pelo cliente na borda (`OS-06`).
+- **Transição:** o mecanismo legado `credenciais_admin` (`Authorization: Bearer <token>`) permanece **desabilitado por padrão** (`fairgo.admin.token-legado.habilitado=false`). Caso haja necessidade transitória em ambiente não produtivo, habilite `FAIRGO_ADMIN_TOKEN_LEGADO_HABILITADO=true` apenas temporariamente. Os antigos POST /api/admin/usuarios e POST /api/admin/veiculos mantêm seus corpos, respostas e códigos.
 
 ## Conferência manual
 

@@ -96,4 +96,33 @@ class AdminAuthTest {
             BancoTeste.limparChave(db, "admin-login-global");
         }
     }
+
+    @Test
+    void expurgaSessoesExpiradasPreservandoSessoesValidas() {
+        var prov = new ContaAdminProvisionamento(db, tx, senhas);
+        String suf = UUID.randomUUID().toString().substring(0, 8);
+        UUID id = prov.criar("exp-" + suf, "Expurgo Admin", "exp-" + suf + "@fairgo.local", "SenhaExp!123");
+        String expirada = TokenOpaco.hash(TokenOpaco.gerar("adm_"));
+        String valida = TokenOpaco.hash(TokenOpaco.gerar("adm_"));
+        try {
+            db.update("""
+                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
+                    VALUES (?, ?, clock_timestamp() - interval '1 minute')
+                    """, expirada, id);
+            db.update("""
+                    INSERT INTO sessoes_admin (digest, admin_id, expira_em)
+                    VALUES (?, ?, clock_timestamp() + interval '8 hours')
+                    """, valida, id);
+
+            var expurgo = new ExpurgoSessoesAdmin(db, tx, new PoliticaExpurgoSessoesAdmin(true, 50, 300, 60));
+            assertTrue(expurgo.executarCiclo() >= 1);
+            assertEquals(0, db.queryForObject("SELECT count(*) FROM sessoes_admin WHERE digest = ?",
+                    Integer.class, expirada));
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM sessoes_admin WHERE digest = ?",
+                    Integer.class, valida));
+        } finally {
+            db.update("DELETE FROM sessoes_admin WHERE admin_id = ?", id);
+            db.update("DELETE FROM contas_admin WHERE id = ?", id);
+        }
+    }
 }

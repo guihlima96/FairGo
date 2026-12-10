@@ -3,6 +3,7 @@ package br.fairgo;
 import java.io.IOException;
 import br.fairgo.seguranca.DerivacaoLimitada;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import java.util.*;
@@ -56,6 +57,7 @@ class SegurancaDriver {
 
     @Bean
     @Order(1)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain driver(HttpSecurity http, JdbcTemplate db) throws Exception {
         var bearer = filtroBearer(db);
         return http.securityMatcher("/api/driver/**")

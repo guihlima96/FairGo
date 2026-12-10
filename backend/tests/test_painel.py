@@ -278,10 +278,66 @@ class Painel(unittest.TestCase):
             self.assertFalse(checkbox_doc(tipo).is_enabled())
             self.assertFalse(checkbox_doc(tipo).is_selected())
 
-        # 4. Revogar a sessão no banco limpa e redireciona para a tela de login.
+        # 4. Revogar a sessão no banco durante análise documental limpa e redireciona para o login.
         sql(f"DELETE FROM sessoes_admin WHERE admin_id='{admin_id}'")
         campo("atualizarFila").click()
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        self._verificar_sem_erros_csp(navegador)
+
+    def test_logout_falhas_e_isolamento_entre_abas(self):
+        self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
+        email_a = f"aba-a-{uuid.uuid4().hex[:8]}@fairgo.local"
+        senha_a = "SenhaAbaA!123"
+        id_a = criar_conta_admin("aba-a-" + uuid.uuid4().hex[:6], "Admin Aba A", email_a, senha_a)
+        self.addCleanup(remover_conta_admin, id_a)
+
+        email_b = f"aba-b-{uuid.uuid4().hex[:8]}@fairgo.local"
+        senha_b = "SenhaAbaB!123"
+        id_b = criar_conta_admin("aba-b-" + uuid.uuid4().hex[:6], "Admin Aba B", email_b, senha_b)
+        self.addCleanup(remover_conta_admin, id_b)
+
+        navegador = self._criar_navegador()
+        espera = WebDriverWait(navegador, 15)
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+
+        self._login_navegador(navegador, espera, email_a, senha_a, "Admin Aba A")
+
+        # 1. Logout com falha de comunicação mantém usuário no painel e libera nova tentativa.
+        navegador.set_network_conditions(offline=True, latency=0, throughput=0)
+        try:
+            campo("sair").click()
+            espera.until(lambda _: "Falha de comunicação" in campo("aviso").text and campo("sair").is_enabled())
+            self.assertIn("/admin/index.html", navegador.current_url)
+        finally:
+            navegador.set_network_conditions(offline=False, latency=0, throughput=0)
+
+        # 2. Logout com falha CSRF (XSRF-TOKEN adulterado) não encerra nem redireciona.
+        navegador.add_cookie({"name": "XSRF-TOKEN", "value": "csrf-invalido", "path": "/"})
+        campo("sair").click()
+        espera.until(lambda _: "CSRF" in campo("aviso").text and campo("sair").is_enabled())
+        self.assertIn("/admin/index.html", navegador.current_url)
+
+        # Refresh restaura XSRF-TOKEN válido e mantém sessão ativa.
+        navegador.refresh()
+        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text)
+
+        # 3. Troca de administrador entre duas abas encerra contexto da aba anterior.
+        aba_a = navegador.current_window_handle
+        navegador.switch_to.new_window("tab")
+        aba_b = navegador.current_window_handle
+        navegador.get(URL + "/admin/index.html")
+        espera.until(lambda _: "Admin Aba A" in campo("adminIdentificacao").text)
+        campo("sair").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        campo("email").send_keys(email_b)
+        campo("senha").send_keys(senha_b)
+        campo("entrar").click()
+        espera.until(lambda _: "/admin/index.html" in navegador.current_url
+                     and "Admin Aba B" in campo("adminIdentificacao").text)
+
+        navegador.switch_to.window(aba_a)
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        navegador.switch_to.window(aba_b)
         self._verificar_sem_erros_csp(navegador)
 
 

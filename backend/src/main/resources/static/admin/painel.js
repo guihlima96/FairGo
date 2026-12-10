@@ -5,7 +5,10 @@ let selecionado;
 let imagemUrl;
 let ocupado = false;
 let sessaoAtiva = false;
+let sessaoAtual = null;
+let geracaoSessao = 0;
 let controladorSessao = new AbortController();
+const canalSessao = typeof BroadcastChannel === "function" ? new BroadcastChannel("fairgo_admin_sessao") : null;
 
 function lerCsrf() {
     for (const parte of document.cookie.split(";")) {
@@ -14,14 +17,46 @@ function lerCsrf() {
     }
     return "";
 }
-function encerrarSessaoLocal() {
+function encerrarSessaoLocal(notificar = true) {
+    if (!sessaoAtiva && geracaoSessao > 0) return;
     sessaoAtiva = false;
+    sessaoAtual = null;
+    geracaoSessao++;
     controladorSessao.abort();
     controladorSessao = new AbortController();
     limpar();
     el("adminIdentificacao").textContent = "";
     main.hidden = true;
+    if (notificar && canalSessao) canalSessao.postMessage({tipo: "logout"});
     window.location.replace("/admin/login.html");
+}
+if (canalSessao) {
+    canalSessao.onmessage = evento => {
+        const dados = evento.data;
+        if (!dados || !sessaoAtiva) return;
+        if (dados.tipo === "logout" || (dados.tipo === "login" && sessaoAtual && dados.identificador !== sessaoAtual.identificador)) {
+            encerrarSessaoLocal(false);
+        }
+    };
+}
+async function garantirContextoSessao() {
+    const geracao = geracaoSessao;
+    const resposta = await fetch("/api/admin/auth/sessao", {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controladorSessao.signal
+    });
+    if (geracao !== geracaoSessao || !sessaoAtiva) throw new Error("Sessão encerrada.");
+    if (!resposta.ok) {
+        encerrarSessaoLocal();
+        throw new Error("Sessão administrativa expirada ou encerrada.");
+    }
+    const atual = await resposta.json();
+    if (geracao !== geracaoSessao || !sessaoAtiva) throw new Error("Sessão encerrada.");
+    if (!sessaoAtual || atual.identificador !== sessaoAtual.identificador) {
+        encerrarSessaoLocal(false);
+        throw new Error("Contexto administrativo alterado em outra aba.");
+    }
 }
 
 function fecharImagem() {
@@ -50,20 +85,27 @@ function limpar() {
     el("aviso").textContent = "";
 }
 async function executar(acao) {
-    if (ocupado) return;
+    if (ocupado || !sessaoAtiva) return;
+    const geracao = geracaoSessao;
     ocupado = true;
     main.inert = true;
     el("aviso").textContent = "Carregando…";
     try {
+        await garantirContextoSessao();
         await acao();
     } catch (erro) {
-        el("aviso").textContent = erro.message;
+        if (geracao === geracaoSessao && sessaoAtiva) {
+            el("aviso").textContent = erro.message;
+        }
     } finally {
-        main.inert = false;
-        ocupado = false;
+        if (geracao === geracaoSessao && sessaoAtiva) {
+            main.inert = false;
+            ocupado = false;
+        }
     }
 }
 async function api(caminho, opcoes = {}) {
+    const geracao = geracaoSessao;
     const metodo = (opcoes.method || "GET").toUpperCase();
     const cabecalhos = {...opcoes.headers};
     if (metodo !== "GET" && metodo !== "HEAD") {
@@ -76,6 +118,9 @@ async function api(caminho, opcoes = {}) {
         ...opcoes, credentials: "same-origin", cache: "no-store", signal: sinal,
         headers: cabecalhos
     });
+    if (geracao !== geracaoSessao || !sessaoAtiva) {
+        throw new Error("Sessão administrativa encerrada.");
+    }
     if (!resposta.ok) {
         if (resposta.status === 401) {
             encerrarSessaoLocal();
@@ -257,15 +302,36 @@ el("atualizarFila").onclick = () => {
     executar(async () => { limparDetalhe(); await fila(); el("aviso").textContent = "Fila atualizada."; });
 };
 el("sair").onclick = async () => {
+    if (ocupado || !sessaoAtiva) return;
+    ocupado = true;
+    main.inert = true;
+    el("sair").disabled = true;
+    el("aviso").textContent = "Encerrando sessão…";
     try {
-        await fetch("/api/admin/auth/logout", {
+        const resposta = await fetch("/api/admin/auth/logout", {
             method: "POST",
             credentials: "same-origin",
             cache: "no-store",
+            signal: AbortSignal.timeout(20000),
             headers: {"X-XSRF-TOKEN": lerCsrf()}
         });
+        if (resposta.ok || resposta.status === 401) {
+            encerrarSessaoLocal();
+            return;
+        }
+        if (resposta.status === 403) {
+            el("aviso").textContent = "Falha de verificação CSRF ao encerrar a sessão. Atualize a página e tente novamente.";
+            return;
+        }
+        el("aviso").textContent = "Não foi possível encerrar a sessão no servidor. Tente novamente.";
+    } catch {
+        el("aviso").textContent = "Falha de comunicação ao encerrar a sessão. A sessão pode continuar ativa; tente novamente.";
     } finally {
-        encerrarSessaoLocal();
+        if (sessaoAtiva) {
+            main.inert = false;
+            el("sair").disabled = false;
+            ocupado = false;
+        }
     }
 };
 el("fechar").onclick = fecharImagem;
@@ -330,6 +396,16 @@ el("decisao").onsubmit = e => {
         el("aviso").textContent = "Decisão registrada.";
     });
 };
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && sessaoAtiva && !ocupado) {
+        garantirContextoSessao().catch(() => {});
+    }
+});
+window.addEventListener("focus", () => {
+    if (sessaoAtiva && !ocupado) {
+        garantirContextoSessao().catch(() => {});
+    }
+});
 window.addEventListener("pagehide", () => {
     controladorSessao.abort();
     limpar();
@@ -346,6 +422,7 @@ window.addEventListener("pagehide", () => {
             return;
         }
         const sessao = await resposta.json();
+        sessaoAtual = sessao;
         el("adminIdentificacao").textContent = sessao.nome + " (" + sessao.identificador + ")";
         sessaoAtiva = true;
         main.hidden = false;

@@ -1,4 +1,5 @@
 const el = id => document.getElementById(id);
+const canalSessao = typeof BroadcastChannel === "function" ? new BroadcastChannel("fairgo_admin_sessao") : null;
 let enviando = false;
 
 function lerCsrf() {
@@ -64,7 +65,9 @@ el("login").onsubmit = async e => {
             })
         });
         if (resposta.ok) {
+            const sessao = await resposta.json();
             el("senha").value = "";
+            if (canalSessao) canalSessao.postMessage({tipo: "login", identificador: sessao.identificador});
             window.location.replace("/admin/index.html");
             return;
         }

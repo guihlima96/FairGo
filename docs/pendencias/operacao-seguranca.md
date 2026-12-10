@@ -12,7 +12,7 @@
 
 REG-001.3 prepara catálogo e consulta temporal em migração manual. Permanecem pendentes o inventário do ambiente instalado, validação normativa e autorização de promoção de SJC, procedimento de sucessão de publicação sem término, e ensaio de baseline Flyway em OS-07.
 
-SEC-003.0 substitui a inserção manual de tokens no painel Admin por contas individuais (`contas_admin`/`sessoes_admin`), cookie `HttpOnly`, proteção CSRF e cabeçalhos CSP/`Referrer-Policy`/`X-Frame-Options` (`VUL-03` atendido no painel). Evoluções futuras planejadas: permissões administrativas granulares (RBAC) e MFA.
+SEC-003.0 substitui a inserção manual de tokens no painel Admin por contas individuais (`contas_admin`/`sessoes_admin`), cookie `HttpOnly`, proteção CSRF e cabeçalhos CSP/`Referrer-Policy`/`X-Frame-Options` (`VUL-03` implementado no painel, aguardando auditoria independente). Evoluções futuras e propostas pendentes de aprovação: permissões administrativas granulares (RBAC), MFA, limite de sessões simultâneas por administrador (`REV79-04`), revisão de proxy reverso/HTTPS em produção (`REV79-05` / `OS-06`) e política de senhas administrativas com mínimo de 15 caracteres e frases-senha (`REV79-06`).
 
 ## Governança e controles correlatos da `AUD-001.0`
 

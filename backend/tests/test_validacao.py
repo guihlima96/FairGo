@@ -377,6 +377,58 @@ class Validacao(unittest.TestCase):
         sql(f"UPDATE limites_driver SET ate=now() WHERE chave='{chave}'")
         self.assertEqual(chamar("/api/admin/validacao/pendentes", cookie_valido), 200)
 
+    def test_cli_real_e_protecao_producao(self):
+        import glob
+        jars = [j for j in glob.glob("target/backend-*.jar") + glob.glob("backend/target/backend-*.jar")
+                if not j.endswith(".original")]
+        if not jars:
+            self.skipTest("JAR empacotado não encontrado para ensaio CLI")
+        jar = jars[0]
+        suf = uuid.uuid4().hex[:8]
+        ident = "cli-" + suf
+        email = f"cli-{suf}@fairgo.local"
+        senha1 = "SenhaCliInicial!123"
+        senha2 = "SenhaCliNova!456"
+
+        def rodar_cli(acao, senha=None, extra=None):
+            env = dict(os.environ)
+            if senha is not None:
+                env["FAIRGO_ADMIN_SENHA"] = senha
+            cmd = ["java", "-jar", jar, "--spring.main.web-application-type=none", f"--fairgo.admin.cli={acao}",
+                   f"--admin.email={email}", *(extra or [])]
+            return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
+
+        self.addCleanup(lambda: sql(f"DELETE FROM contas_admin WHERE email='{email}'"))
+        r_criar = rodar_cli("criar", senha1, [f"--admin.identificador={ident}", "--admin.nome=Admin CLI"])
+        self.assertEqual(r_criar.returncode, 0, r_criar.stderr + r_criar.stdout)
+
+        sessao = SessaoAdminHttp(email, senha1)
+        sessao.request("/api/admin/validacao/pendentes", 200)
+
+        r_redef = rodar_cli("redefinir-senha", senha2)
+        self.assertEqual(r_redef.returncode, 0, r_redef.stderr + r_redef.stdout)
+        sessao.request("/api/admin/validacao/pendentes", 401)
+        SessaoAdminHttp(email, senha2).request("/api/admin/validacao/pendentes", 200)
+
+        self.assertEqual(rodar_cli("desativar").returncode, 0)
+        SessaoAdminHttp(email, senha2) if False else None
+        s_inativa = SessaoAdminHttp.__new__(SessaoAdminHttp)
+        s_inativa.jar = http.cookiejar.CookieJar()
+        s_inativa.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(s_inativa.jar))
+        s_inativa.request("/api/admin/auth/sessao", 401, method="GET")
+        s_inativa.request("/api/admin/auth/login", 401, {"email": email, "senha": senha2}, method="POST")
+
+        self.assertEqual(rodar_cli("ativar").returncode, 0)
+        SessaoAdminHttp(email, senha2).request("/api/admin/validacao/pendentes", 200)
+
+        # Em produção, habilitar token legado deve falhar na inicialização.
+        r_prod = subprocess.run(
+            ["java", "-jar", jar, "--fairgo.producao=true", "--fairgo.admin.token-legado.habilitado=true",
+             "--server.port=0"],
+            capture_output=True, text=True, timeout=45
+        )
+        self.assertNotEqual(r_prod.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
