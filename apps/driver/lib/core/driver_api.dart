@@ -14,18 +14,66 @@ class DriverFailure implements Exception {
 }
 
 class Grant {
-  Grant(this.token, this.expires);
+  Grant(
+    this.token,
+    this.expires, {
+    this.refreshToken,
+    this.refreshExpires,
+    this.refreshPending = false,
+  });
   final String token;
   final DateTime expires;
+  final String? refreshToken;
+  final DateTime? refreshExpires;
+  final bool refreshPending;
 
-  factory Grant.fromJson(Map<String, dynamic> json) => Grant(
-    json['token'] as String,
-    DateTime.parse(json['expiraEm'] as String),
+  bool get isRotating => refreshToken != null && refreshExpires != null;
+
+  Grant withRefreshPending(bool pending) => Grant(
+    token,
+    expires,
+    refreshToken: refreshToken,
+    refreshExpires: refreshExpires,
+    refreshPending: pending,
   );
 
-  Map<String, String> toJson() => {
+  factory Grant.fromJson(
+    Map<String, dynamic> json, {
+    bool requireRotating = false,
+  }) {
+    final token = json['token'];
+    final expiraEm = json['expiraEm'];
+    if (token is! String || token.isEmpty || expiraEm is! String) {
+      throw const FormatException();
+    }
+    final expires = DateTime.parse(expiraEm);
+    final rawRefresh = json['renovacao'];
+    final rawRefreshExp = json['renovacaoExpiraEm'];
+    final hasAnyRefresh = rawRefresh != null || rawRefreshExp != null;
+    if (requireRotating || hasAnyRefresh) {
+      if (rawRefresh is! String ||
+          rawRefresh.isEmpty ||
+          rawRefreshExp is! String) {
+        throw const FormatException();
+      }
+      final refreshExpires = DateTime.parse(rawRefreshExp);
+      return Grant(
+        token,
+        expires,
+        refreshToken: rawRefresh,
+        refreshExpires: refreshExpires,
+        refreshPending: json['renovacaoPendente'] == true,
+      );
+    }
+    return Grant(token, expires);
+  }
+
+  Map<String, Object> toJson() => {
     'token': token,
     'expiraEm': expires.toUtc().toIso8601String(),
+    'renovacao': ?refreshToken,
+    'renovacaoExpiraEm': ?refreshExpires?.toUtc().toIso8601String(),
+    if (refreshPending) 'renovacaoPendente': true,
   };
 }
 
@@ -47,6 +95,8 @@ class DriverApi {
     int? expected,
     bool readJson = false,
     String? token,
+    String? refreshToken,
+    Map<String, String>? headers,
     Map<String, Object>? body,
   }) async {
     return await _exchange(
@@ -55,6 +105,8 @@ class DriverApi {
       expected: expected,
       readJson: readJson,
       token: token,
+      refreshToken: refreshToken,
+      headers: headers,
       body: body,
     ) as Map<String, dynamic>;
   }
@@ -69,6 +121,8 @@ class DriverApi {
     int? expected,
     bool readJson = false,
     String? token,
+    String? refreshToken,
+    Map<String, String>? headers,
     Map<String, Object>? body,
   }) async {
     final base = config.base;
@@ -80,8 +134,16 @@ class DriverApi {
     Future<Object> send() async {
       final request = await client.openUrl(method, base.resolve(path));
       request.followRedirects = false;
-      if (token != null) {
+      if (refreshToken != null) {
+        request.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Refresh $refreshToken',
+        );
+      } else if (token != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (headers != null) {
+        headers.forEach(request.headers.set);
       }
       if (pdf != null) {
         final filename = path.startsWith('veiculos/')
@@ -198,7 +260,7 @@ class DriverApi {
         case 400:
         case 401:
           throw DriverFailure(
-            token == null
+            token == null && refreshToken == null
                 ? 'Identificador ou senha inválidos.'
                 : 'Sessão encerrada. Entre novamente.',
             response.statusCode,
@@ -208,6 +270,15 @@ class DriverApi {
             'Limite de tentativas atingido. Aguarde antes de tentar novamente.',
             429,
           );
+        case 503:
+          if (path == 'sessoes/renovacao' ||
+              (path == 'sessoes' && config.rotatingSession)) {
+            throw const DriverFailure(
+              'Sessão persistente indisponível no servidor.',
+              503,
+            );
+          }
+          throw const DriverFailure('Servidor indisponível. Tente novamente.');
         default:
           throw const DriverFailure('Servidor indisponível. Tente novamente.');
       }
@@ -372,13 +443,29 @@ class DriverApi {
     );
   }
 
-  Future<Grant> login(String id, String password) async => Grant.fromJson(
-    await _request(
+  Future<Grant> login(String id, String password) async {
+    final data = await _request(
       'POST',
       'sessoes',
+      headers: config.rotatingSession
+          ? const {'FairGo-Sessao': 'rotativa'}
+          : null,
       body: {'identificador': id, 'senha': password},
-    ),
-  );
+    );
+    return Grant.fromJson(data, requireRotating: config.rotatingSession);
+  }
+
+  Future<Grant> renovar(String refreshToken) async {
+    final data = await _request(
+      'POST',
+      'sessoes/renovacao',
+      expected: 200,
+      readJson: true,
+      refreshToken: refreshToken,
+    );
+    return Grant.fromJson(data, requireRotating: true);
+  }
+
   Future<
     ({
       String nome,

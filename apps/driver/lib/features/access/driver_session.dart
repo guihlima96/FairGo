@@ -44,12 +44,198 @@ class _DriverSessionState extends State<DriverSession>
   bool needsRefresh = false;
   int profileRequest = 0;
 
+  Grant? grant;
+  Timer? timer;
+  Completer<Grant?>? _refreshInFlight;
+
+  static const Duration _refreshLead = Duration(seconds: 30);
+
+  bool _needsRefreshSoon(Grant g, DateTime now) {
+    if (!g.isRotating || g.refreshPending) return false;
+    if (!g.refreshExpires!.isAfter(now)) return false;
+    return g.expires.difference(now) <= _refreshLead;
+  }
+
+  void _scheduleTimer(Grant g) {
+    timer?.cancel();
+    final now = DateTime.now();
+    final remaining = g.expires.difference(now);
+    if (remaining <= Duration.zero) {
+      if (g.isRotating && !g.refreshPending && g.refreshExpires!.isAfter(now)) {
+        timer = Timer(
+          Duration.zero,
+          () => unawaited(_refreshSession(background: true)),
+        );
+      } else {
+        timer = Timer(Duration.zero, expire);
+      }
+      return;
+    }
+    if (g.isRotating && !g.refreshPending && g.refreshExpires!.isAfter(now)) {
+      final delay = remaining - _refreshLead;
+      if (delay > Duration.zero) {
+        timer = Timer(
+          delay,
+          () => unawaited(_refreshSession(background: true)),
+        );
+        return;
+      }
+    }
+    timer = Timer(remaining, expire);
+  }
+
+  Future<Grant?> _refreshSession({bool background = false}) async {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing.future;
+
+    final current = grant;
+    if (current == null || !current.isRotating) return null;
+    if (current.refreshPending) return null;
+
+    final now = DateTime.now();
+    if (!current.refreshExpires!.isAfter(now)) {
+      await forget();
+      if (mounted) {
+        setState(() => notice = 'Sessão expirada. Entre novamente.');
+      }
+      return null;
+    }
+
+    final completer = Completer<Grant?>();
+    _refreshInFlight = completer;
+    final version = generation;
+
+    try {
+      final marked = current.withRefreshPending(true);
+      try {
+        await widget.store.save(marked);
+      } on PlatformException {
+        if (active(version)) {
+          setState(() {
+            notice = 'Não foi possível acessar o armazenamento protegido.';
+            needsRefresh = true;
+          });
+        }
+        completer.complete(null);
+        return null;
+      }
+      if (!active(version)) {
+        completer.complete(null);
+        return null;
+      }
+      grant = marked;
+
+      final next = await widget.api.renovar(current.refreshToken!);
+      if (!active(version)) {
+        completer.complete(null);
+        return null;
+      }
+      try {
+        await widget.store.save(next);
+      } on PlatformException {
+        if (active(version)) {
+          setState(() {
+            grant = next;
+            _scheduleTimer(next);
+            notice =
+                'Não foi possível salvar a sessão renovada neste aparelho.';
+          });
+        }
+        completer.complete(next);
+        return next;
+      }
+      if (!active(version)) {
+        completer.complete(null);
+        return null;
+      }
+      setState(() {
+        grant = next;
+        notice = null;
+      });
+      _scheduleTimer(next);
+      completer.complete(next);
+      return next;
+    } on DriverFailure catch (error) {
+      if (!active(version)) {
+        completer.complete(null);
+        return null;
+      }
+      if (error.status == 401) {
+        await forget();
+        if (active(version)) {
+          setState(() => notice = 'Sessão encerrada. Entre novamente.');
+        }
+      } else if (error.status == 429 || error.status == 503) {
+        final restored = current.withRefreshPending(false);
+        try {
+          await widget.store.save(restored);
+        } on PlatformException {
+          // Mantém o estado em memória se a gravação auxiliar falhar.
+        }
+        if (!active(version)) {
+          completer.complete(null);
+          return null;
+        }
+        setState(() {
+          grant = restored;
+          needsRefresh = true;
+          notice = error.status == 429
+              ? 'Muitas solicitações de renovação. Aguarde antes de tentar novamente.'
+              : 'Renovação de sessão temporariamente indisponível. Tente novamente.';
+        });
+        final remaining = restored.expires.difference(DateTime.now());
+        if (remaining > Duration.zero) {
+          timer?.cancel();
+          timer = Timer(remaining, expire);
+        }
+      } else {
+        // Resultado incerto (ex.: falha de rede/timeout após envio): não reutilizar o token.
+        if (current.expires.isAfter(DateTime.now())) {
+          setState(() {
+            grant = current.withRefreshPending(true);
+            notice = 'Não foi possível confirmar a renovação da sessão.';
+          });
+          _scheduleTimer(grant!);
+        } else {
+          await forget();
+          if (active(version)) {
+            setState(
+              () => notice = 'Não foi possível confirmar a renovação da sessão. Entre novamente.',
+            );
+          }
+        }
+      }
+      completer.complete(null);
+      return null;
+    } catch (_) {
+      if (active(version)) {
+        if (!current.expires.isAfter(DateTime.now())) {
+          await forget();
+          if (active(version)) {
+            setState(
+              () => notice = 'Não foi possível confirmar a renovação da sessão. Entre novamente.',
+            );
+          }
+        } else {
+          _scheduleTimer(grant ?? current);
+        }
+      }
+      completer.complete(null);
+      return null;
+    } finally {
+      if (identical(_refreshInFlight, completer)) {
+        _refreshInFlight = null;
+      }
+    }
+  }
+
   Future<void> updateProfile(Grant saved, {bool initial = false}) async {
     final version = generation;
     final request = ++profileRequest;
     bool current() => active(version) && request == profileRequest;
-    try {
-      final profile = await widget.api.perfil(saved.token);
+
+    Future<void> fetchWith(Grant activeGrant) async {
+      final profile = await widget.api.perfil(activeGrant.token);
       if (!current()) return;
       setState(() {
         final changed =
@@ -63,9 +249,25 @@ class _DriverSessionState extends State<DriverSession>
           destination = approved ? _Destination.central : _Destination.account;
         }
       });
+    }
+
+    try {
+      await fetchWith(saved);
     } on DriverFailure catch (error) {
       if (!current()) return;
       if (error.status == 401) {
+        if (saved.isRotating && !saved.refreshPending) {
+          final refreshed = await _refreshSession();
+          if (!current()) return;
+          if (refreshed != null) {
+            await fetchWith(refreshed);
+            return;
+          }
+          if (grant != null) {
+            if (!initial) setState(() => needsRefresh = true);
+            return;
+          }
+        }
         await forget();
         if (active(version)) setState(() {});
       } else if (!initial) {
@@ -74,9 +276,6 @@ class _DriverSessionState extends State<DriverSession>
       rethrow;
     }
   }
-
-  Grant? grant;
-  Timer? timer;
 
   @override
   void initState() {
@@ -121,7 +320,34 @@ class _DriverSessionState extends State<DriverSession>
 
   Future<void> restore() async {
     final saved = await widget.store.read();
-    if (saved != null && mounted) await identify(saved);
+    if (saved == null || !mounted) return;
+    if (saved.refreshPending) {
+      if (!saved.expires.isAfter(DateTime.now())) {
+        await forget();
+        throw const DriverFailure(
+          'Não foi possível confirmar a renovação da sessão. Entre novamente.',
+        );
+      }
+      await identify(saved);
+      return;
+    }
+    if (saved.isRotating && _needsRefreshSoon(saved, DateTime.now())) {
+      grant = saved;
+      final refreshed = await _refreshSession();
+      if (!mounted) return;
+      if (refreshed != null) {
+        await identify(refreshed);
+        return;
+      }
+      if (grant == null) {
+        throw DriverFailure(notice ?? 'Sessão expirada. Entre novamente.');
+      }
+      if (grant!.expires.isAfter(DateTime.now())) {
+        await identify(grant!);
+      }
+      return;
+    }
+    await identify(saved);
   }
 
   Future<void> identify(Grant saved) async {
@@ -129,11 +355,11 @@ class _DriverSessionState extends State<DriverSession>
     if (saved.expires.isAfter(DateTime.now())) {
       await updateProfile(saved, initial: true);
       if (!active(version)) return;
-      final remaining = saved.expires.difference(DateTime.now());
+      final activeGrant = grant ?? saved;
+      final remaining = activeGrant.expires.difference(DateTime.now());
       if (remaining > Duration.zero) {
-        grant = saved;
-        timer?.cancel();
-        timer = Timer(remaining, expire);
+        grant = activeGrant;
+        _scheduleTimer(activeGrant);
         return;
       }
     }
@@ -143,20 +369,35 @@ class _DriverSessionState extends State<DriverSession>
 
   void expire() {
     if (mounted && grant != null) {
+      final current = grant!;
+      if (current.isRotating &&
+          !current.refreshPending &&
+          current.refreshExpires!.isAfter(DateTime.now())) {
+        unawaited(_refreshSession(background: true));
+        return;
+      }
+      final msg = current.refreshPending
+          ? 'Não foi possível confirmar a renovação da sessão. Entre novamente.'
+          : 'Sessão expirada. Entre novamente.';
       generation++;
       run(() async {
         await forget();
-        notice = 'Sessão expirada. Entre novamente.';
+        notice = msg;
       });
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        grant != null &&
-        !grant!.expires.isAfter(DateTime.now())) {
-      expire();
+    if (state == AppLifecycleState.resumed && grant != null && !busy) {
+      final current = grant!;
+      if (current.isRotating &&
+          !current.refreshPending &&
+          _needsRefreshSoon(current, DateTime.now())) {
+        unawaited(_refreshSession(background: true));
+      } else if (!current.expires.isAfter(DateTime.now())) {
+        expire();
+      }
     }
   }
 
@@ -189,7 +430,9 @@ class _DriverSessionState extends State<DriverSession>
       try {
         await widget.api.logout(current.token);
       } on DriverFailure catch (error) {
-        if (error.status != 401) notice = 'Você saiu deste aparelho. A revogação no servidor não pôde ser confirmada.';
+        if (error.status != 401) {
+          notice = 'Você saiu deste aparelho. A revogação no servidor não pôde ser confirmada.';
+        }
       }
     });
   }
@@ -207,6 +450,10 @@ class _DriverSessionState extends State<DriverSession>
     final currentGrant = grant;
     Future<void> unauthorized() async {
       if (currentGrant == null || currentGrant != grant || !mounted) return;
+      if (currentGrant.isRotating && !currentGrant.refreshPending) {
+        final refreshed = await _refreshSession();
+        if (refreshed != null || grant != null) return;
+      }
       generation++;
       await run(forget);
     }
