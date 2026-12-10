@@ -187,11 +187,13 @@ class Validacao(unittest.TestCase):
         call(path, 401, token=None)
         call(path, 401, token=secrets.token_hex(32))
         # Token legado manual permanece desabilitado por padrão e não contorna a nova autenticação.
-        sql(f"INSERT INTO credenciais_admin VALUES ('{DIGEST}','legado',now()+interval '10 minutes',false)")
+        token_legado = secrets.token_hex(32)
+        digest_legado = hashlib.sha256(token_legado.encode()).hexdigest()
+        sql(f"INSERT INTO credenciais_admin VALUES ('{digest_legado}','legado',now()+interval '10 minutes',false)")
         try:
-            request("/api/admin/" + path, 401, token=TOKEN)
+            request("/api/admin/" + path, 401, token=token_legado)
         finally:
-            sql(f"DELETE FROM credenciais_admin WHERE digest='{DIGEST}'")
+            sql(f"DELETE FROM credenciais_admin WHERE digest='{digest_legado}'")
         call(path, 404)
         passageiro = self.usuario("PASSAGEIRO")
         call("validacao/MOTORISTA/" + passageiro, 404)
