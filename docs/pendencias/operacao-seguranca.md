@@ -46,6 +46,25 @@ O stack de retomada contém VirtualDisplayController.resetSurface. O mapa usa co
 
 Referência técnica: [composição de Platform Views no Flutter](https://docs.flutter.dev/platform-integration/android/platform-views).
 
+## HOM-009.1 — Robustez da localização Android (`LOC-001.1`)
+
+**Ocorrência e diagnóstico:** na homologação física das PRs #69 a #77 no Samsung Galaxy S10e (Android 10/API 29), o Logcat registrou solicitação de localização às `18:32:58` e encerramento ~20 s depois sem obtenção de posição. **Evidência confirmada no código:** `ForegroundLocation` solicitava exclusivamente `GPS_PROVIDER` quando `ACCESS_FINE_LOCATION` e GPS estavam ativos, sem fallback para `NETWORK_PROVIDER` nem aproveitamento controlado de `getLastKnownLocation`, e não limpava `awaitingPermission` em `cancel()`. **Hipóteses ambientais compatíveis:** sinal GPS insuficiente em ambiente fechado e/ou restrição de conectividade/A-GPS durante o ensaio.
+
+**Solução implementada (`LOC-001.1`):**
+- **`LocationResolver` e `ForegroundLocation`:** preservam `LocationManager` (sem Google Play Services), solicitam `GPS_PROVIDER` e `NETWORK_PROVIDER` de forma coordenada, aceitam imediatamente apenas amostras precisas (`<= 50 m`) ou resposta de rede em permissão exclusivamente aproximada, aguardam janela de graça (`gpsGraceMs = 4.000 ms`) quando há amostra de baixa precisão (`> 50 m`) ou resposta inicial de rede com GPS ativo, recalculam a idade monotônica (`elapsedRealtimeNanos`) na seleção e na entrega (descartando candidatos expirados durante a espera), rejeitam amostras acima do teto máximo de baixa precisão (`1.500 m`), utilizam `getLastKnownLocation` apenas como último recurso quando recente (`<= 120.000 ms`) e preciso (`<= 300 m` / `<= 500 m`), protegem o ciclo de permissões com `permissionGeneration`, mantêm solicitação única por instância com cancelamento idempotente e emitem logs técnicos (`FairGoLocation`) sem coordenadas ou dados pessoais.
+- **Parâmetros propostos (configuráveis, não definitivos sem aprovação):** `totalTimeoutMs = 15.000 ms`, `gpsGraceMs = 4.000 ms`, `liveMaxAgeMs = 30.000 ms`, `lastKnownMaxAgeMs = 120.000 ms`, `preciseAccuracyMeters = 50 m`, `maxLiveAccuracyMeters = 500 m`, `maxLastKnownAccuracyMeters = 300 m`, `maxAcceptableLowAccuracyMeters = 1.500 m`.
+- **Integração Flutter (`DriverLocation`, `LocationPanel` e `DriverMap`):** preservam `permissionApproximate`, `lowAccuracy`, `lastKnown`, `accuracyMeters`, `provider`, `ageMs` e `durationMs`, diferenciam posição atual precisa, aproximada por permissão, baixa precisão, última localização conhecida recente e falhas (`denied`, `blocked`, `disabled`, `timeout`, `unavailable`), permitem nova tentativa, preservam o posicionamento manual no `MapCameraController` e rejeitam `Recentralizar` com posição armazenada expirada (`> 2 min`), solicitando nova consulta.
+- **Limitações conhecidas:** os testes determinísticos (`LocationResolverTest`, `flutter test`) e a instrumentação de adaptador Android API 29 (`LocationInstrumentation`) validam o contrato, ciclo de vida e política em ambiente controlado/emulador, mas não substituem a homologação física de provedores reais (GPS/rede/cabo USB) no Samsung Galaxy S10e.
+- **Independência de `HOM-007.1`:** `HOM-007.1` permanece registrada como pendência independente de estabilidade cartográfica, bloqueadora para liberação pública até homologação física no Galaxy S10e.
+
+**Roteiro de homologação física (Samsung Galaxy S10e — Android 10/API 29):**
+1. Testar GPS em ambiente aberto e em ambiente fechado (validando fallback por rede dentro do prazo limitado).
+2. Repetir solicitações com Wi-Fi habilitado, apenas dados móveis habilitados, Wi-Fi e dados móveis desativados, e conexão exclusivamente pelo cabo USB.
+3. Testar permissões negadas, bloqueadas e posteriormente concedidas nas configurações.
+4. Validar obtenção de posição fora do município inicial de operação (sem restrição geográfica no cliente).
+5. Validar recentralização explícita e preservação da posição manual escolhida pelo motorista.
+6. Repetir solicitações consecutivas e saída/retorno da tela acompanhando o Logcat (`FairGoLocation`), confirmando ausência de coordenadas nos logs.
+
 ## HOM-008.1 — Investigar encerramento de sessão relatado
 
 Na base f30bf8c o login emite acesso de oito horas. A PR #60 tratou leitura SAF; a #61 tratou a remoção de sessão Android comprovadamente inválida; a #69 centralizou restauração, expiração e HTTP 401 no Flutter. Logout, redefinição de senha e limite por motorista também podem invalidar acesso antes do vencimento. Sem o instante de emissão, expiração, resposta HTTP e sequência de eventos do aparelho, a causa do relato permanece indeterminada. Na re-homologação, registrar horários, retorno do segundo plano e códigos HTTP com conta sintética, sem coletar tokens. A SEC-002.0 entrega o núcleo backend optativo. A integração Android, a homologação física e a auditoria Gemini 4 Carbon permanecem pendentes.

@@ -11,8 +11,8 @@ public class MainActivity extends FlutterActivity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == ForegroundLocation.PERMISSION_REQUEST && location != null)
-            location.permissionsReturned(results.length > 0);
+        if (ForegroundLocation.handlesPermissionRequest(request) && location != null)
+            location.permissionsReturned(request, results.length > 0);
     }
 
     @Override protected void onStop() {
@@ -56,6 +56,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override protected void onDestroy() {
+        if (location != null) location.cancel();
         detachDocuments();
         if (captureFile != null) captureFile.delete();
         super.onDestroy();

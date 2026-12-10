@@ -30,10 +30,13 @@ class _LocationPanelState extends State<LocationPanel> {
     setState(() {
       busy = false;
       message = switch (outcome) {
-        LocationFix(:final approximate) =>
-          approximate
-              ? 'Localização aproximada obtida.'
-              : 'Localização atual obtida.',
+        LocationFix(:final category) => switch (category) {
+          LocationCategory.precise => 'Localização atual obtida.',
+          LocationCategory.approximate => 'Localização aproximada obtida.',
+          LocationCategory.lowAccuracy =>
+            'Localização obtida com baixa precisão.',
+          LocationCategory.lastKnown => 'Última localização conhecida obtida.',
+        },
         LocationFailure(:final issue) => switch (issue) {
           LocationIssue.denied =>
             'Permissão negada. Você pode tentar novamente.',
@@ -41,6 +44,8 @@ class _LocationPanelState extends State<LocationPanel> {
             'Permita a localização nas configurações do aplicativo.',
           LocationIssue.disabled =>
             'Ative a localização do aparelho e tente novamente.',
+          LocationIssue.timeout =>
+            'Tempo esgotado ao obter localização. Tente novamente.',
           LocationIssue.unavailable =>
             'Localização indisponível. Tente novamente.',
         },

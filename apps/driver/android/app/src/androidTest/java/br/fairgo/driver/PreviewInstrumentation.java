@@ -281,12 +281,19 @@ public final class PreviewInstrumentation extends Instrumentation {
         }
     }
 
+    private String suite;
+
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        suite = arguments != null ? arguments.getString("suite") : null;
         start();
     }
 
     @Override public void onStart() {
+        if ("location".equals(suite)) {
+            LocationInstrumentation.run(this);
+            return;
+        }
         Bundle outcome = new Bundle();
         int status = Activity.RESULT_CANCELED;
         try {
