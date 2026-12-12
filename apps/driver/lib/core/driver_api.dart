@@ -19,22 +19,27 @@ class Grant {
     this.expires, {
     this.refreshToken,
     this.refreshExpires,
-    this.refreshPending = false,
+    this.refreshUncertain = false,
   });
+
+  static final RegExp _accessPattern = RegExp(r'^drv_[0-9a-f]{64}$');
+  static final RegExp _refreshPattern = RegExp(r'^rfr_[0-9a-f]{64}$');
+  static final RegExp _whitespaceOrControl = RegExp(r'[\s\x00-\x1F\x7F]');
+
   final String token;
   final DateTime expires;
   final String? refreshToken;
   final DateTime? refreshExpires;
-  final bool refreshPending;
+  final bool refreshUncertain;
 
   bool get isRotating => refreshToken != null && refreshExpires != null;
 
-  Grant withRefreshPending(bool pending) => Grant(
+  Grant withRefreshUncertain(bool uncertain) => Grant(
     token,
     expires,
     refreshToken: refreshToken,
     refreshExpires: refreshExpires,
-    refreshPending: pending,
+    refreshUncertain: uncertain,
   );
 
   factory Grant.fromJson(
@@ -43,7 +48,10 @@ class Grant {
   }) {
     final token = json['token'];
     final expiraEm = json['expiraEm'];
-    if (token is! String || token.isEmpty || expiraEm is! String) {
+    if (token is! String ||
+        token.isEmpty ||
+        _whitespaceOrControl.hasMatch(token) ||
+        expiraEm is! String) {
       throw const FormatException();
     }
     final expires = DateTime.parse(expiraEm);
@@ -52,17 +60,24 @@ class Grant {
     final hasAnyRefresh = rawRefresh != null || rawRefreshExp != null;
     if (requireRotating || hasAnyRefresh) {
       if (rawRefresh is! String ||
-          rawRefresh.isEmpty ||
+          !_refreshPattern.hasMatch(rawRefresh) ||
+          !_accessPattern.hasMatch(token) ||
+          token == rawRefresh ||
           rawRefreshExp is! String) {
         throw const FormatException();
       }
       final refreshExpires = DateTime.parse(rawRefreshExp);
+      if (refreshExpires.isBefore(expires)) {
+        throw const FormatException();
+      }
       return Grant(
         token,
         expires,
         refreshToken: rawRefresh,
         refreshExpires: refreshExpires,
-        refreshPending: json['renovacaoPendente'] == true,
+        refreshUncertain:
+            json['renovacaoIncerta'] == true ||
+            json['renovacaoPendente'] == true,
       );
     }
     return Grant(token, expires);
@@ -73,7 +88,7 @@ class Grant {
     'expiraEm': expires.toUtc().toIso8601String(),
     'renovacao': ?refreshToken,
     'renovacaoExpiraEm': ?refreshExpires?.toUtc().toIso8601String(),
-    if (refreshPending) 'renovacaoPendente': true,
+    if (refreshUncertain) 'renovacaoIncerta': true,
   };
 }
 
