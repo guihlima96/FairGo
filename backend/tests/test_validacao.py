@@ -195,6 +195,19 @@ class Validacao(unittest.TestCase):
         sql(f"INSERT INTO credenciais_admin VALUES ('{digest_legado}','legado',now()+interval '10 minutes',false)")
         try:
             request("/api/admin/" + path, 401, token=token_legado)
+            # Cabeçalhos Authorization duplicados devem ser rejeitados com 401 mesmo com token sintaticamente válido.
+            import http.client
+            import urllib.parse
+            destino = urllib.parse.urlsplit(URL)
+            conn = http.client.HTTPConnection(destino.hostname, destino.port, timeout=45)
+            try:
+                conn.putrequest("GET", "/api/admin/" + path)
+                conn.putheader("Authorization", "Bearer " + token_legado)
+                conn.putheader("Authorization", "Bearer " + token_legado)
+                conn.endheaders()
+                assert conn.getresponse().status == 401
+            finally:
+                conn.close()
         finally:
             sql(f"DELETE FROM credenciais_admin WHERE digest='{digest_legado}'")
         call(path, 404)

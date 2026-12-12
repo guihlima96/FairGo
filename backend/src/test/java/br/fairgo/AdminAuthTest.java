@@ -1,12 +1,19 @@
 package br.fairgo;
 
 import br.fairgo.seguranca.DerivacaoLimitada;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.lang.reflect.Proxy;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -124,5 +131,58 @@ class AdminAuthTest {
             db.update("DELETE FROM sessoes_admin WHERE admin_id = ?", id);
             db.update("DELETE FROM contas_admin WHERE id = ?", id);
         }
+    }
+
+    @Test
+    void rejeitaCabecalhosAuthorizationDuplicadosNoTokenLegado() throws Exception {
+        String token = TokenOpaco.gerar("");
+        String digest = TokenOpaco.hash(token);
+        String ip = "198.51.100." + (int) (System.nanoTime() % 200 + 10);
+        var tentativas = new TentativasAdmin(new ControleTentativas(db), new PoliticaAdminTentativas(20, 300));
+        var filtro = Seguranca.filtroAutenticacao(db, tentativas, true);
+        db.update("INSERT INTO credenciais_admin (digest, admin_id, expira_em, revogada) VALUES (?, 'legado-rev80', clock_timestamp() + interval '10 minutes', false)",
+                digest);
+        try {
+            SecurityContextHolder.clearContext();
+            filtro.doFilter(reqAdmin(ip, List.of("Bearer " + token)), resAdmin(), (r, s) -> {});
+            assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+
+            SecurityContextHolder.clearContext();
+            filtro.doFilter(reqAdmin(ip, List.of("Bearer " + token, "Bearer " + token)), resAdmin(), (r, s) -> {});
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+        } finally {
+            SecurityContextHolder.clearContext();
+            db.update("DELETE FROM credenciais_admin WHERE digest = ?", digest);
+            BancoTeste.limparChave(db, "admin:" + ip);
+        }
+    }
+
+    private static HttpServletRequest reqAdmin(String ip, List<String> auths) {
+        return (HttpServletRequest) Proxy.newProxyInstance(
+                AdminAuthTest.class.getClassLoader(),
+                new Class<?>[] { HttpServletRequest.class },
+                (p, m, a) -> switch (m.getName()) {
+                    case "getRemoteAddr" -> ip;
+                    case "getMethod" -> "GET";
+                    case "getRequestURI" -> "/api/admin/validacao/pendentes";
+                    case "getContextPath" -> "";
+                    case "getServletPath" -> "/api/admin/validacao/pendentes";
+                    case "getPathInfo" -> null;
+                    case "getQueryString" -> null;
+                    case "getCookies" -> null;
+                    case "getDispatcherType" -> jakarta.servlet.DispatcherType.REQUEST;
+                    case "getHeaders" -> "Authorization".equals(a[0])
+                            ? Collections.enumeration(auths)
+                            : Collections.emptyEnumeration();
+                    case "getHeader" -> "Authorization".equals(a[0]) && !auths.isEmpty() ? auths.getFirst() : null;
+                    default -> null;
+                });
+    }
+
+    private static HttpServletResponse resAdmin() {
+        return (HttpServletResponse) Proxy.newProxyInstance(
+                AdminAuthTest.class.getClassLoader(),
+                new Class<?>[] { HttpServletResponse.class },
+                (p, m, a) -> null);
     }
 }

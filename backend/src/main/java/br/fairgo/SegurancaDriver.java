@@ -26,7 +26,7 @@ class SegurancaDriver {
             @Override
             protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
                     throws ServletException, IOException {
-                String token = TokenOpaco.extrairCabecalho(req, "Bearer", "drv_[0-9a-f]{64}");
+                String token = CabecalhoAutorizacao.extrair(req, "Bearer", "drv_[0-9a-f]{64}");
                 if (token != null) {
                     String digest = TokenOpaco.hash(token);
                     var ids = db.queryForList("""

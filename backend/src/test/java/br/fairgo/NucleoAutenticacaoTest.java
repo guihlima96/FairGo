@@ -39,14 +39,14 @@ class NucleoAutenticacaoTest {
         String rfr = "rfr_" + "b".repeat(64);
         String adm = "c".repeat(64);
 
-        assertEquals(drv, TokenOpaco.extrairCabecalho(reqAuth(List.of("Bearer " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
-        assertEquals(rfr, TokenOpaco.extrairCabecalho(reqAuth(List.of("Refresh " + rfr)), "Refresh", "rfr_[0-9a-f]{64}"));
-        assertEquals(adm, TokenOpaco.extrairCabecalho(reqAuth(List.of("Bearer " + adm)), "Bearer", "[0-9a-f]{64}"));
+        assertEquals(drv, CabecalhoAutorizacao.extrair(reqAuth(List.of("Bearer " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
+        assertEquals(rfr, CabecalhoAutorizacao.extrair(reqAuth(List.of("Refresh " + rfr)), "Refresh", "rfr_[0-9a-f]{64}"));
+        assertEquals(adm, CabecalhoAutorizacao.extrair(reqAuth(List.of("Bearer " + adm)), "Bearer", "[0-9a-f]{64}"));
 
-        assertNull(TokenOpaco.extrairCabecalho(reqAuth(List.of()), "Bearer", "drv_[0-9a-f]{64}"));
-        assertNull(TokenOpaco.extrairCabecalho(reqAuth(List.of("Refresh " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
-        assertNull(TokenOpaco.extrairCabecalho(reqAuth(List.of("Bearer " + rfr)), "Bearer", "drv_[0-9a-f]{64}"));
-        assertNull(TokenOpaco.extrairCabecalho(reqAuth(List.of("Bearer " + drv, "Bearer " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
+        assertNull(CabecalhoAutorizacao.extrair(reqAuth(List.of()), "Bearer", "drv_[0-9a-f]{64}"));
+        assertNull(CabecalhoAutorizacao.extrair(reqAuth(List.of("Refresh " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
+        assertNull(CabecalhoAutorizacao.extrair(reqAuth(List.of("Bearer " + rfr)), "Bearer", "drv_[0-9a-f]{64}"));
+        assertNull(CabecalhoAutorizacao.extrair(reqAuth(List.of("Bearer " + drv, "Bearer " + drv)), "Bearer", "drv_[0-9a-f]{64}"));
     }
 
     @Test void configuracaoSenhasFuncionaSemAmbienteServletParaCliAdmin() {

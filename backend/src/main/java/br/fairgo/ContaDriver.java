@@ -100,7 +100,7 @@ class ContaDriver {
     @ResponseStatus(NO_CONTENT)
     public void sair(HttpServletRequest req, Principal titular) {
         autenticacao.encerrarSessao(
-                TokenOpaco.extrairCabecalho(req, "Bearer", "drv_[0-9a-f]{64}"),
+                CabecalhoAutorizacao.extrair(req, "Bearer", "drv_[0-9a-f]{64}"),
                 titular);
     }
 

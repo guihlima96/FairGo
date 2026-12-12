@@ -20,7 +20,7 @@ class RenovacaoSessaoDriver {
     SessoesDriver.Credenciais renovar(HttpServletRequest req) {
         if (!sessoes.rotativaHabilitada()) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
         tentativas.limitarRenovacaoOrigem(req.getRemoteAddr());
-        String token = TokenOpaco.extrairCabecalho(req, "Refresh", "rfr_[0-9a-f]{64}");
+        String token = CabecalhoAutorizacao.extrair(req, "Refresh", "rfr_[0-9a-f]{64}");
         if (token == null) throw new ResponseStatusException(UNAUTHORIZED);
         tentativas.limitarRenovacaoGlobal();
         return sessoes.renovar(token);
