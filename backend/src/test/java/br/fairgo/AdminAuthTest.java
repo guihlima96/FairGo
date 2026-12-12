@@ -158,6 +158,15 @@ class AdminAuthTest {
     }
 
     private static HttpServletRequest reqAdmin(String ip, List<String> auths) {
+        var mapping = (jakarta.servlet.http.HttpServletMapping) Proxy.newProxyInstance(
+                AdminAuthTest.class.getClassLoader(),
+                new Class<?>[] { jakarta.servlet.http.HttpServletMapping.class },
+                (p, m, a) -> switch (m.getName()) {
+                    case "getMappingMatch" -> jakarta.servlet.http.MappingMatch.PATH;
+                    case "getMatchValue", "getServletName" -> "";
+                    case "getPattern" -> "/*";
+                    default -> null;
+                });
         return (HttpServletRequest) Proxy.newProxyInstance(
                 AdminAuthTest.class.getClassLoader(),
                 new Class<?>[] { HttpServletRequest.class },
@@ -171,6 +180,7 @@ class AdminAuthTest {
                     case "getQueryString" -> null;
                     case "getCookies" -> null;
                     case "getDispatcherType" -> jakarta.servlet.DispatcherType.REQUEST;
+                    case "getHttpServletMapping" -> mapping;
                     case "getHeaders" -> "Authorization".equals(a[0])
                             ? Collections.enumeration(auths)
                             : Collections.emptyEnumeration();
