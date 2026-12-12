@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/driver_api.dart';
 import '../../core/session_store.dart';
 import '../../core/theme.dart';
 import 'login_page.dart';
+import 'session_controller.dart';
 
 import 'email_access.dart';
 import 'account_page.dart';
@@ -23,215 +23,96 @@ enum _Destination {
 }
 
 class DriverSession extends StatefulWidget {
-  const DriverSession({super.key, required this.api, required this.store});
+  const DriverSession({
+    super.key,
+    required this.api,
+    required this.store,
+    this.clock = DateTime.now,
+  });
   final DriverApi api;
   final SessionStore store;
+  final DateTime Function() clock;
   @override
   State<DriverSession> createState() => _DriverSessionState();
 }
 
 class _DriverSessionState extends State<DriverSession>
     with WidgetsBindingObserver {
-  int generation = 0;
-  bool active(int version) => mounted && version == generation;
-  bool busy = true;
-  String? notice, name;
-  bool verified = false;
+  late final SessionController controller;
   _Destination destination = _Destination.account;
-  bool phoneVerified = false;
-  DriverApproval? approval;
-  bool get approved => approval == DriverApproval.approved;
-  bool needsRefresh = false;
-  int profileRequest = 0;
-
-  Future<void> updateProfile(Grant saved, {bool initial = false}) async {
-    final version = generation;
-    final request = ++profileRequest;
-    bool current() => active(version) && request == profileRequest;
-    try {
-      final profile = await widget.api.perfil(saved.token);
-      if (!current()) return;
-      setState(() {
-        final changed =
-            approved != (profile.approval == DriverApproval.approved);
-        name = profile.nome;
-        verified = profile.emailVerificado;
-        phoneVerified = profile.celularVerificado;
-        approval = profile.approval;
-        needsRefresh = false;
-        if (initial || changed) {
-          destination = approved ? _Destination.central : _Destination.account;
-        }
-      });
-    } on DriverFailure catch (error) {
-      if (!current()) return;
-      if (error.status == 401) {
-        await forget();
-        if (active(version)) setState(() {});
-      } else if (!initial) {
-        setState(() => needsRefresh = true);
-      }
-      rethrow;
-    }
-  }
-
-  Grant? grant;
-  Timer? timer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    run(restore);
+    controller = SessionController(
+      api: widget.api,
+      store: widget.store,
+      clock: widget.clock,
+      onProfileLoaded: (initial, changed) {
+        if (initial || changed) {
+          destination = controller.approved
+              ? _Destination.central
+              : _Destination.account;
+        }
+      },
+      onSessionCleared: () {
+        destination = _Destination.account;
+      },
+    )..addListener(_onChanged);
+    unawaited(controller.run(controller.restore));
   }
 
-  Future<void> run(Future<void> Function() action) async {
-    final version = generation;
-    setState(() {
-      busy = true;
-      notice = null;
-    });
-    try {
-      await action();
-    } on DriverFailure catch (error) {
-      if (active(version)) notice = error.message;
-    } on PlatformException {
-      if (active(version)) {
-        notice = 'Não foi possível acessar o armazenamento protegido.';
-      }
-    } catch (_) {
-      if (active(version)) {
-        notice = 'Não foi possível concluir o acesso. Tente novamente.';
-      }
-    } finally {
-      if (active(version)) setState(() => busy = false);
-    }
-  }
-
-  Future<void> forget() async {
-    timer?.cancel();
-    profileRequest++;
-    needsRefresh = false;
-    name = null;
-    grant = null;
-    approval = null;
-    destination = _Destination.account;
-    await widget.store.clear();
-  }
-
-  Future<void> restore() async {
-    final saved = await widget.store.read();
-    if (saved != null && mounted) await identify(saved);
-  }
-
-  Future<void> identify(Grant saved) async {
-    final version = generation;
-    if (saved.expires.isAfter(DateTime.now())) {
-      await updateProfile(saved, initial: true);
-      if (!active(version)) return;
-      final remaining = saved.expires.difference(DateTime.now());
-      if (remaining > Duration.zero) {
-        grant = saved;
-        timer?.cancel();
-        timer = Timer(remaining, expire);
-        return;
-      }
-    }
-    await forget();
-    throw const DriverFailure('Sessão expirada. Entre novamente.');
-  }
-
-  void expire() {
-    if (mounted && grant != null) {
-      generation++;
-      run(() async {
-        await forget();
-        notice = 'Sessão expirada. Entre novamente.';
-      });
-    }
+  void _onChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        grant != null &&
-        !grant!.expires.isAfter(DateTime.now())) {
-      expire();
+    if (state == AppLifecycleState.resumed) {
+      controller.onAppResumed();
     }
-  }
-
-  Future<void> login(
-    String id,
-    String password,
-    VoidCallback clearPassword,
-  ) async {
-    if (busy) return;
-    if (id.isEmpty || password.isEmpty) {
-      setState(() => notice = 'Informe seu identificador e sua senha.');
-      return;
-    }
-    await run(() async {
-      final saved = await widget.api.login(id, password);
-      if (!mounted) return;
-      clearPassword();
-      await widget.store.save(saved);
-      if (mounted) await identify(saved);
-    });
-  }
-
-  void logout() {
-    if (busy) return;
-    generation++;
-    final current = grant!;
-    run(() async {
-      await forget();
-
-      try {
-        await widget.api.logout(current.token);
-      } on DriverFailure catch (error) {
-        if (error.status != 401) notice = 'Você saiu deste aparelho. A revogação no servidor não pôde ser confirmada.';
-      }
-    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    timer?.cancel();
-    generation++;
+    controller.removeListener(_onChanged);
+    controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentGrant = grant;
+    final currentGrant = controller.grant;
     Future<void> unauthorized() async {
-      if (currentGrant == null || currentGrant != grant || !mounted) return;
-      generation++;
-      await run(forget);
+      if (currentGrant == null || !mounted) return;
+      await controller.handleUnauthorized(currentGrant.token);
     }
 
-    if (destination == _Destination.documents && grant != null) {
+    if (destination == _Destination.documents && currentGrant != null) {
       return DocumentsPage(
         api: widget.api,
-        token: grant!.token,
+        token: currentGrant.token,
         expired: unauthorized,
         back: () {
-          final saved = grant;
+          final saved = controller.grant;
           setState(() {
             destination = _Destination.account;
-            needsRefresh = true;
+            controller.needsRefresh = true;
           });
-          if (saved != null) run(() => updateProfile(saved));
+          if (saved != null) {
+            unawaited(controller.run(() => controller.updateProfile(saved)));
+          }
         },
       );
     }
     if ((destination == _Destination.vehiclesFromAccount ||
             destination == _Destination.vehiclesFromCentral) &&
-        grant != null) {
+        currentGrant != null) {
       return VehiclesPage(
         api: widget.api,
-        token: grant!.token,
+        token: currentGrant.token,
         back: () => setState(
           () => destination = destination == _Destination.vehiclesFromCentral
               ? _Destination.central
@@ -240,21 +121,23 @@ class _DriverSessionState extends State<DriverSession>
         expired: unauthorized,
       );
     }
-    if (grant != null && approved && destination == _Destination.central) {
+    if (currentGrant != null &&
+        controller.approved &&
+        destination == _Destination.central) {
       return DriverCentral(
         profile: () => setState(() => destination = _Destination.account),
         vehicles: () =>
             setState(() => destination = _Destination.vehiclesFromCentral),
-        logout: logout,
+        logout: controller.logout,
       );
     }
     return Theme(
       data: driverAppearance(context),
-      child: name == null
+      child: controller.name == null
           ? LoginPage(
-              busy: busy,
-              notice: notice,
-              login: login,
+              busy: controller.busy,
+              notice: controller.notice,
+              login: controller.login,
               recover: () async {
                 final reset = await Navigator.push<bool>(
                   context,
@@ -263,42 +146,58 @@ class _DriverSessionState extends State<DriverSession>
                   ),
                 );
                 if (reset == true && mounted) {
-                  await run(() async {
+                  await controller.run(() async {
                     final saved = await widget.store.read();
                     if (saved != null) {
                       try {
                         await widget.api.perfil(saved.token);
                       } on DriverFailure {
-                        await forget();
+                        await controller.forget();
                       }
                     }
-                    notice = 'Senha redefinida. Entre com a nova senha.';
+                    controller.notice =
+                        'Senha redefinida. Entre com a nova senha.';
                   });
                 }
               },
             )
           : PopScope(
-              canPop: !busy && !approved && !needsRefresh,
+              canPop:
+                  !controller.busy &&
+                  !controller.approved &&
+                  !controller.needsRefresh,
               onPopInvokedWithResult: (popped, _) {
-                if (!popped && needsRefresh && !busy) {
-                  run(() => updateProfile(currentGrant!));
-                } else if (!popped && approved && !busy) {
+                if (!popped && controller.needsRefresh && !controller.busy) {
+                  unawaited(
+                    controller.run(
+                      () => controller.updateProfile(currentGrant),
+                    ),
+                  );
+                } else if (!popped && controller.approved && !controller.busy) {
                   setState(() => destination = _Destination.central);
                 }
               },
               child: AccountPage(
-                name: name!,
-                retryProfile: needsRefresh
-                    ? () => run(() => updateProfile(currentGrant!))
+                name: controller.name!,
+                retryProfile: controller.needsRefresh
+                    ? () => unawaited(
+                        controller.run(
+                          () => controller.updateProfile(currentGrant!),
+                        ),
+                      )
                     : null,
-                phoneVerified: phoneVerified,
-                emailVerified: verified,
-                busy: busy,
-                notice: notice,
+                phoneVerified: controller.phoneVerified,
+                emailVerified: controller.verified,
+                busy: controller.busy,
+                notice: controller.notice,
                 back: () {
-                  if (needsRefresh) {
-                    run(() => updateProfile(currentGrant!));
-                  } else if (approved) {
+                  if (controller.needsRefresh) {
+                    unawaited(
+                      controller.run(
+                        () => controller.updateProfile(currentGrant),
+                      ),
+                    );
+                  } else if (controller.approved) {
                     setState(() => destination = _Destination.central);
                   } else {
                     Navigator.pop(context);
@@ -309,16 +208,16 @@ class _DriverSessionState extends State<DriverSession>
                 vehicles: () => setState(
                   () => destination = _Destination.vehiclesFromAccount,
                 ),
-                logout: logout,
+                logout: controller.logout,
                 verification: VerificationPanel(
                   api: widget.api,
-                  token: grant!.token,
+                  token: currentGrant!.token,
                   showStatus: false,
                   expired: unauthorized,
                   refresh: () async {
-                    final saved = grant;
+                    final saved = controller.grant;
                     if (saved == null) return;
-                    await updateProfile(saved);
+                    await controller.updateProfile(saved);
                   },
                 ),
               ),

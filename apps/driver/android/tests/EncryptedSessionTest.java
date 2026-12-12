@@ -57,6 +57,12 @@ public final class EncryptedSessionTest {
         check(session.read() == null && memory.bytes == null);
         session.save("new synthetic session");
         check("new synthetic session".equals(session.read()));
+        String rotatingPayload = "{\"origin\":\"https://example.invalid/api/driver/\","
+                + "\"token\":\"drv_0123\",\"expiraEm\":\"2026-12-10T18:00:00Z\","
+                + "\"renovacao\":\"rfr_4567\",\"renovacaoExpiraEm\":\"2026-12-17T18:00:00Z\","
+                + "\"renovacaoPendente\":true}";
+        session.save(rotatingPayload);
+        check(rotatingPayload.equals(session.read()));
         session.clear();
         check(session.read() == null && memory.clears == 6);
         System.out.println("EncryptedSessionTest passed");

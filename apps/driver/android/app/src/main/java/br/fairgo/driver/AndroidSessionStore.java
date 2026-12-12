@@ -79,19 +79,54 @@ final class AndroidSessionStore {
         try {
             String value = session.read();
             if (value == null) return null;
-            var json = new JSONObject(value);
-            if (json.opt("origin") instanceof String origin && !origin.isEmpty()
-                    && json.opt("token") instanceof String token && !token.isEmpty()
-                    && json.opt("expiraEm") instanceof String expiry) {
-                Instant.parse(expiry);
-                return value;
-            }
+            if (isValidSessionPayload(value)) return value;
             session.clear();
             return null;
         } catch (KeyPermanentlyInvalidatedException | JSONException | DateTimeParseException invalid) {
             session.clear();
             return null;
         }
+    }
+
+    private static final java.util.regex.Pattern ACCESS_PATTERN =
+            java.util.regex.Pattern.compile("^drv_[0-9a-f]{64}$");
+    private static final java.util.regex.Pattern REFRESH_PATTERN =
+            java.util.regex.Pattern.compile("^rfr_[0-9a-f]{64}$");
+
+    static boolean isValidSessionPayload(String value) throws JSONException {
+        var json = new JSONObject(value);
+        if (!(json.opt("origin") instanceof String origin) || origin.isEmpty()
+                || !(json.opt("token") instanceof String token) || token.isEmpty()
+                || !(json.opt("expiraEm") instanceof String expiry)) {
+            return false;
+        }
+        for (int i = 0; i < token.length(); i++) {
+            if (Character.isWhitespace(token.charAt(i)) || Character.isISOControl(token.charAt(i))) {
+                return false;
+            }
+        }
+        Instant accessExpiry = Instant.parse(expiry);
+        boolean hasRefresh = json.has("renovacao") && !json.isNull("renovacao");
+        boolean hasRefreshExpiry = json.has("renovacaoExpiraEm") && !json.isNull("renovacaoExpiraEm");
+        if (hasRefresh != hasRefreshExpiry) return false;
+        if (hasRefresh) {
+            if (!(json.opt("renovacao") instanceof String refresh)
+                    || !REFRESH_PATTERN.matcher(refresh).matches()
+                    || !ACCESS_PATTERN.matcher(token).matches()
+                    || token.equals(refresh)
+                    || !(json.opt("renovacaoExpiraEm") instanceof String refreshExpiry)) {
+                return false;
+            }
+            Instant parsedRefreshExpiry = Instant.parse(refreshExpiry);
+            if (parsedRefreshExpiry.isBefore(accessExpiry)) return false;
+        }
+        if (json.has("renovacaoIncerta") && !(json.opt("renovacaoIncerta") instanceof Boolean)) {
+            return false;
+        }
+        if (json.has("renovacaoPendente") && !(json.opt("renovacaoPendente") instanceof Boolean)) {
+            return false;
+        }
+        return true;
     }
 
     void save(String value) throws Exception {

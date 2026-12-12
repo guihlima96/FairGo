@@ -10,11 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Só este servidor de teste usa uma porta efêmera de loopback.
 class TestConfig implements DriverApiConfig {
-  TestConfig(this.base);
+  TestConfig(this.base, {this.rotatingSession = false});
   @override
   final Uri base;
   @override
   Uri get perfil => base.resolve('me');
+  @override
+  final bool rotatingSession;
 }
 
 void main() {
@@ -413,4 +415,78 @@ void main() {
     );
     expect(calls, 5);
   });
+
+  test(
+    'login rotativo e renovação via HTTP sem fallback para legado',
+    () async {
+      final rotApi = DriverApi(
+        TestConfig(
+          Uri.parse('http://127.0.0.1:${server.port}/api/driver/'),
+          rotatingSession: true,
+        ),
+      );
+      final requests = <(String, String, String?)>[];
+      var loginStatus = 503;
+      var renewStatus = 200;
+      server.listen((req) async {
+        await req.drain<void>();
+        final sessaoHeader = req.headers.value('fairgo-sessao');
+        final authHeader = req.headers.value(HttpHeaders.authorizationHeader);
+        requests.add((req.method, req.uri.path, sessaoHeader ?? authHeader));
+        if (req.uri.path.endsWith('/sessoes')) {
+          req.response.statusCode = loginStatus;
+          if (loginStatus == 200) {
+            req.response.headers.contentType = ContentType.json;
+            req.response.write(
+              jsonEncode({
+                'token': 'drv_${'a' * 64}',
+                'expiraEm': '2026-12-10T18:05:00Z',
+                'renovacao': 'rfr_${'b' * 64}',
+                'renovacaoExpiraEm': '2026-12-17T18:00:00Z',
+              }),
+            );
+          }
+        } else if (req.uri.path.endsWith('/sessoes/renovacao')) {
+          req.response.statusCode = renewStatus;
+          if (renewStatus == 200) {
+            req.response.headers.contentType = ContentType.json;
+            req.response.write(
+              jsonEncode({
+                'token': 'drv_${'c' * 64}',
+                'expiraEm': '2026-12-10T18:10:00Z',
+                'renovacao': 'rfr_${'d' * 64}',
+                'renovacaoExpiraEm': '2026-12-17T18:00:00Z',
+              }),
+            );
+          }
+        }
+        await req.response.close();
+      });
+
+      await expectLater(
+        () => rotApi.login('driver@example.invalid', 'secret'),
+        throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 503)),
+      );
+      expect(requests, [('POST', '/api/driver/sessoes', 'rotativa')]);
+
+      loginStatus = 200;
+      final grant = await rotApi.login('driver@example.invalid', 'secret');
+      expect(grant.isRotating, isTrue);
+      expect(grant.refreshToken, 'rfr_${'b' * 64}');
+
+      final renewed = await rotApi.renovar(grant.refreshToken!);
+      expect(renewed.token, 'drv_${'c' * 64}');
+      expect(requests.last, (
+        'POST',
+        '/api/driver/sessoes/renovacao',
+        'Refresh rfr_${'b' * 64}',
+      ));
+
+      renewStatus = 429;
+      await expectLater(
+        () => rotApi.renovar(renewed.refreshToken!),
+        throwsA(isA<DriverFailure>().having((e) => e.status, 'status', 429)),
+      );
+    },
+  );
 }
