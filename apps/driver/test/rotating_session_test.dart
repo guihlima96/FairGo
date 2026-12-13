@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'map_test_support.dart';
+
 class _FakeMemoryStore extends SessionStore {
   _FakeMemoryStore(super.origin);
   String? raw;
@@ -74,6 +76,7 @@ class _FakeDriverApi extends DriverApi {
       );
 
   final String profileName;
+  DriverApproval approval = DriverApproval.pending;
   final Future<Grant> Function(String id, String password)? onLogin;
   final Future<Grant> Function(String refreshToken)? onRenew;
   final List<String> renewCalls = [];
@@ -120,7 +123,7 @@ class _FakeDriverApi extends DriverApi {
     nome: profileName,
     emailVerificado: true,
     celularVerificado: true,
-    approval: DriverApproval.pending,
+    approval: approval,
   );
 
   @override
@@ -165,6 +168,7 @@ void main() {
       t,
     ) async {
       var now = DateTime.now().toUtc();
+      simulateAndroidMap(t);
       var attempts = 0;
       final api = _FakeDriverApi(
         profileName: 'Retomada',
@@ -173,6 +177,7 @@ void main() {
           return pair(now);
         },
       );
+      if (status == 503) api.approval = DriverApproval.approved;
       final store = _FakeMemoryStore('teste');
       await store.save(pair(now, access: -1));
       await t.pumpWidget(
@@ -185,6 +190,11 @@ void main() {
       now = now.add(const Duration(seconds: 5));
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
+      if (status == 503) {
+        expect(find.text('Offline'), findsOneWidget);
+        await t.tap(find.byTooltip('Perfil'));
+        await t.pumpAndSettle();
+      }
       expect(find.text('Retomada'), findsOneWidget);
       expect(find.text('Minha conta'), findsOneWidget);
       expect(attempts, 2);

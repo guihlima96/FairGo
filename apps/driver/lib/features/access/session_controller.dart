@@ -212,6 +212,8 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> restore() async {
+    if (disposed) return;
+    _cancelTimers();
     final version = ++generation;
     _refreshInFlight = null;
     Grant? saved;
@@ -293,7 +295,7 @@ class SessionController extends ChangeNotifier {
     }
 
     final current = grant;
-    if (current == null || !current.isRotating) return null;
+    if (disposed || current == null || !current.isRotating) return null;
     if (current.refreshUncertain) return null;
 
     final now = clock();
@@ -538,7 +540,10 @@ class SessionController extends ChangeNotifier {
     );
     if (!active(version)) throw unavailable;
     final token = await ensureValidToken();
-    if (!active(version) || token == null || grant?.token != token) {
+    if (!active(version) ||
+        token == null ||
+        grant?.token != token ||
+        !grant!.expires.isAfter(clock())) {
       throw unavailable;
     }
     try {
@@ -591,7 +596,7 @@ class SessionController extends ChangeNotifier {
     String password,
     VoidCallback clearPassword,
   ) async {
-    if (busy) return;
+    if (disposed || busy) return;
     if (id.isEmpty || password.isEmpty) {
       notice = 'Informe seu identificador e sua senha.';
       _notify();
@@ -622,7 +627,7 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    if (grant == null) return;
+    if (disposed || grant == null) return;
     final current = grant!;
     final inFlight = _refreshInFlight;
     final runId = ++_activeRunId;
