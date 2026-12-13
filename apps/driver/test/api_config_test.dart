@@ -18,6 +18,15 @@ void main() {
       ).base.toString(),
       'http://127.0.0.1:8080/api/driver/',
     );
+    expect(DriverApiConfig.fromEnvironment().rotatingSession, isFalse);
+    expect(
+      DriverApiConfig.parse(
+        'https://example.invalid',
+        development: false,
+        rotatingSession: true,
+      ).rotatingSession,
+      isTrue,
+    );
   });
   test('rejeita HTTP fora do USB e origem com credencial ou caminho', () {
     for (final origem in [
@@ -35,6 +44,15 @@ void main() {
     expect(
       () => DriverApiConfig.parse('http://example.invalid', development: true),
       throwsFormatException,
+    );
+    expect(DriverApiConfig.fromEnvironment().rotatingSession, isFalse);
+    expect(
+      DriverApiConfig.parse(
+        'https://example.invalid',
+        development: false,
+        rotatingSession: true,
+      ).rotatingSession,
+      isTrue,
     );
   });
 }
