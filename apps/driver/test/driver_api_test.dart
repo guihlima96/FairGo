@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:fairgo_driver/core/session_store.dart';
+import 'package:fairgo_driver/features/access/session_controller.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -19,6 +24,12 @@ class TestConfig implements DriverApiConfig {
   final bool rotatingSession;
 }
 
+class _Store extends SessionStore {
+  _Store() : super('fixture');
+  @override
+  Future<void> save(Grant grant) async {}
+}
+
 void main() {
   late HttpServer server;
   late DriverApi api;
@@ -30,6 +41,42 @@ void main() {
   });
   tearDown(() async {
     await server.close(force: true);
+  });
+
+  test('duas renovações simultâneas compartilham um POST real', () async {
+    final now = DateTime.now().toUtc();
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var calls = 0;
+    Grant pair(String letter) => Grant(
+      'drv_${letter * 64}',
+      now.add(const Duration(minutes: 5)),
+      refreshToken: 'rfr_${letter * 64}',
+      refreshExpires: now.add(const Duration(days: 1)),
+    );
+    server.listen((request) async {
+      calls++;
+      expect(request.method, 'POST');
+      expect(request.uri.path, '/api/driver/sessoes/renovacao');
+      expect(
+        request.headers.value('Authorization'),
+        'Refresh ${pair('a').refreshToken}',
+      );
+      if (!entered.isCompleted) entered.complete();
+      await release.future;
+      request.response.write(jsonEncode(pair('b').toJson()));
+      await request.response.close();
+    });
+    final ctrl = SessionController(api: api, store: _Store())
+      ..grant = pair('a');
+    addTearDown(ctrl.dispose);
+    final first = ctrl.refreshSession();
+    await entered.future.timeout(const Duration(seconds: 5));
+    final second = ctrl.refreshSession();
+    release.complete();
+    expect(await first, same(await second));
+    expect(ctrl.grant!.token, pair('b').token);
+    expect(calls, 1);
   });
 
   test('contratos de verificação e recuperação', () async {

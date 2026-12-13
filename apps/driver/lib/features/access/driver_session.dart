@@ -1,3 +1,5 @@
+import 'session_api.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -85,17 +87,20 @@ class _DriverSessionState extends State<DriverSession>
   @override
   Widget build(BuildContext context) {
     final currentGrant = controller.grant;
+    final version = controller.generation;
+    final scoped = SessionApi(controller, version);
     Future<void> unauthorized() async {
       if (currentGrant == null || !mounted) return;
-      await controller.handleUnauthorized(currentGrant.token);
+      await controller.handleUnauthorized(currentGrant.token, version);
     }
 
     if (destination == _Destination.documents && currentGrant != null) {
       return DocumentsPage(
-        api: widget.api,
+        api: scoped,
         token: currentGrant.token,
         expired: unauthorized,
         back: () {
+          if (!controller.active(version)) return;
           final saved = controller.grant;
           setState(() {
             destination = _Destination.account;
@@ -111,7 +116,7 @@ class _DriverSessionState extends State<DriverSession>
             destination == _Destination.vehiclesFromCentral) &&
         currentGrant != null) {
       return VehiclesPage(
-        api: widget.api,
+        api: scoped,
         token: currentGrant.token,
         back: () => setState(
           () => destination = destination == _Destination.vehiclesFromCentral
@@ -210,11 +215,12 @@ class _DriverSessionState extends State<DriverSession>
                 ),
                 logout: controller.logout,
                 verification: VerificationPanel(
-                  api: widget.api,
+                  api: scoped,
                   token: currentGrant!.token,
                   showStatus: false,
                   expired: unauthorized,
                   refresh: () async {
+                    if (!controller.active(version)) return;
                     final saved = controller.grant;
                     if (saved == null) return;
                     await controller.updateProfile(saved);

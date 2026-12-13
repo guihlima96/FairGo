@@ -6,6 +6,11 @@ import 'package:flutter/services.dart';
 import '../../core/driver_api.dart';
 import '../../core/session_store.dart';
 
+class _Rotation {
+  final result = Completer<Grant?>();
+  Grant? issued;
+}
+
 class SessionController extends ChangeNotifier {
   SessionController({
     required this.api,
@@ -47,7 +52,7 @@ class SessionController extends ChangeNotifier {
   Grant? grant;
   Timer? _timer;
   Timer? _recoveryTimer;
-  Completer<Grant?>? _refreshInFlight;
+  _Rotation? _refreshInFlight;
   Future<void> _serialQueue = Future.value();
 
   bool get approved => approval == DriverApproval.approved;
@@ -120,14 +125,27 @@ class SessionController extends ChangeNotifier {
     _recoveryTimer?.cancel();
     _recoveryTimer = null;
     final now = clock();
-    if (!g.isRotating || !g.refreshExpires!.isAfter(now)) return;
-    final index = _backoffStep.clamp(0, _backoffSchedule.length - 1);
-    final delay = _backoffSchedule[index];
+    final remaining = g.refreshExpires!.difference(now);
+    final delay = _backoffSchedule[_backoffStep];
     if (_backoffStep < _backoffSchedule.length - 1) _backoffStep++;
-    _recoveryTimer = scheduleTimer(delay, () {
-      if (!active(version) || grant == null || !refreshAwaitingRecovery) return;
-      unawaited(refreshSession());
+    _recoveryTimer = scheduleTimer(remaining < delay ? remaining : delay, () {
+      if (!active(version) || grant != g || !refreshAwaitingRecovery) return;
+      unawaited(_recover(version));
     });
+  }
+
+  Future<void> _recover(int version) async {
+    final next = await refreshSession();
+    if (!active(version) || next == null || grant != next) return;
+    if (name == null || needsRefresh) {
+      try {
+        await updateProfile(next, initial: name == null);
+      } on DriverFailure catch (error) {
+        if (!active(version)) return;
+        notice = error.message;
+        _notify();
+      }
+    }
   }
 
   Future<void> run(Future<void> Function() action) async {
@@ -158,6 +176,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> forget({String? message}) async {
     generation++;
+    _refreshInFlight = null;
     final version = generation;
     _cancelTimers();
     _profileRequest++;
@@ -174,9 +193,18 @@ class SessionController extends ChangeNotifier {
     await _serialize(() async {
       try {
         await store.clear();
-      } on PlatformException {
+      } catch (_) {
+        var invalidated = false;
+        try {
+          await store.invalidate();
+          invalidated = true;
+        } catch (_) {
+          // O aparelho também recusou a substituição do conteúdo.
+        }
         if (active(version)) {
-          notice = 'Você saiu deste aparelho, mas não foi possível limpar o armazenamento protegido.';
+          notice = invalidated
+              ? 'Sessão local invalidada, mas não foi possível limpar o arquivo.'
+              : 'Não foi possível confirmar a invalidação local. A sessão pode ser restaurada.';
           _notify();
         }
       }
@@ -185,10 +213,12 @@ class SessionController extends ChangeNotifier {
 
   Future<void> restore() async {
     final version = ++generation;
+    _refreshInFlight = null;
     Grant? saved;
     try {
       saved = await _serialize(() => store.read());
     } on FormatException {
+      if (!active(version)) return;
       await _serialize(() async {
         try {
           await store.clear();
@@ -256,7 +286,11 @@ class SessionController extends ChangeNotifier {
 
   Future<Grant?> refreshSession() async {
     final existing = _refreshInFlight;
-    if (existing != null) return existing.future;
+    if (existing != null) {
+      final version = generation;
+      final result = await existing.result.future;
+      return active(version) && result == grant ? result : null;
+    }
 
     final current = grant;
     if (current == null || !current.isRotating) return null;
@@ -268,8 +302,9 @@ class SessionController extends ChangeNotifier {
       return null;
     }
 
-    final completer = Completer<Grant?>();
-    _refreshInFlight = completer;
+    final flight = _Rotation();
+    final completer = flight.result;
+    _refreshInFlight = flight;
     final version = generation;
 
     try {
@@ -288,14 +323,23 @@ class SessionController extends ChangeNotifier {
           return false;
         }
       });
+      if (!markedSaved && active(version)) {
+        refreshAwaitingRecovery = true;
+        _scheduleRecovery(current, version);
+      }
       if (!markedSaved || !active(version)) {
         completer.complete(null);
         return null;
       }
 
+      if (!current.refreshExpires!.isAfter(clock())) {
+        await forget(message: 'Sessão expirada. Entre novamente.');
+        return null;
+      }
       final next = await api.renovar(current.refreshToken!);
+      flight.issued = next;
       if (!active(version)) {
-        completer.complete(next);
+        completer.complete(null);
         return null;
       }
 
@@ -303,6 +347,7 @@ class SessionController extends ChangeNotifier {
         if (!active(version)) return;
         try {
           await store.save(next);
+          if (!active(version)) return;
           grant = next;
           refreshAwaitingRecovery = false;
           _backoffStep = 0;
@@ -322,7 +367,7 @@ class SessionController extends ChangeNotifier {
         }
       });
       if (!active(version)) {
-        completer.complete(next);
+        completer.complete(null);
         return null;
       }
       completer.complete(next);
@@ -356,21 +401,14 @@ class SessionController extends ChangeNotifier {
           }
           _notify();
         });
+      } else if (current.expires.isAfter(clock())) {
+        grant = current.withRefreshUncertain(true);
+        refreshAwaitingRecovery = false;
+        notice = 'Não foi possível confirmar a renovação da sessão.';
+        _scheduleTimer(grant!);
+        _notify();
       } else {
-        await _serialize(() async {
-          if (!active(version)) return;
-          if (current.expires.isAfter(clock())) {
-            grant = current.withRefreshUncertain(true);
-            refreshAwaitingRecovery = false;
-            notice = 'Não foi possível confirmar a renovação da sessão.';
-            _scheduleTimer(grant!);
-            _notify();
-          } else {
-            await forget(
-              message: 'Não foi possível confirmar a renovação da sessão. Entre novamente.',
-            );
-          }
-        });
+        await forget(message: 'Renovação sem confirmação. Entre novamente.');
       }
       completer.complete(null);
       return null;
@@ -392,7 +430,7 @@ class SessionController extends ChangeNotifier {
       if (!completer.isCompleted) {
         completer.complete(null);
       }
-      if (identical(_refreshInFlight, completer)) {
+      if (identical(_refreshInFlight, flight)) {
         _refreshInFlight = null;
       }
     }
@@ -400,6 +438,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> updateProfile(Grant saved, {bool initial = false}) async {
     final version = generation;
+    if (saved != grant) return;
     final request = ++_profileRequest;
     bool isCurrent() => active(version) && request == _profileRequest;
 
@@ -417,14 +456,32 @@ class SessionController extends ChangeNotifier {
     }
 
     try {
+      final token = await ensureValidToken();
+      if (!isCurrent()) return;
+      if (token == null || grant?.token != token) {
+        needsRefresh = true;
+        _notify();
+        return;
+      }
+      saved = grant!;
       await fetchWith(saved);
     } on DriverFailure catch (error) {
       if (!isCurrent()) return;
       if (error.status == 401) {
-        final nextToken = await handleUnauthorized(saved.token);
+        final nextToken = await handleUnauthorized(saved.token, version);
         if (!isCurrent()) return;
         if (nextToken != null && grant != null) {
-          await fetchWith(grant!);
+          if (grant?.token != nextToken) return;
+          try {
+            await fetchWith(grant!);
+          } on DriverFailure catch (retry) {
+            if (!isCurrent()) return;
+            if (retry.status == 401 && grant?.token == nextToken) {
+              await forget(message: 'Sessão encerrada. Entre novamente.');
+              return;
+            }
+            rethrow;
+          }
           return;
         }
         if (grant != null) {
@@ -442,36 +499,58 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<String?> handleUnauthorized(String failedToken) async {
+  Future<String?> handleUnauthorized(String failedToken, int version) async {
+    if (!active(version)) return null;
     final current = grant;
     if (current == null) return null;
-    if (current.token != failedToken) {
-      return current.token;
-    }
+    if (current.token != failedToken) return null;
+    if (refreshAwaitingRecovery) return null;
     if (current.isRotating &&
         !current.refreshUncertain &&
         current.refreshExpires!.isAfter(clock())) {
       final refreshed = await refreshSession();
-      return refreshed?.token;
+      return active(version) && refreshed == grant ? refreshed?.token : null;
     }
     await forget(message: 'Sessão encerrada. Entre novamente.');
     return null;
   }
 
   Future<String?> ensureValidToken() async {
+    final version = generation;
     final current = grant;
-    if (current == null) return null;
-    if (isRefreshing) {
-      final refreshed = await _refreshInFlight!.future;
-      return refreshed?.token ?? grant?.token;
+    if (!active(version) || current == null) return null;
+    if (isRefreshing ||
+        (!current.expires.isAfter(clock()) &&
+            current.isRotating &&
+            !current.refreshUncertain &&
+            !refreshAwaitingRecovery)) {
+      await refreshSession();
     }
-    if (current.isRotating &&
-        !current.refreshUncertain &&
-        (!current.expires.isAfter(clock()) || refreshAwaitingRecovery)) {
-      final refreshed = await refreshSession();
-      return refreshed?.token;
+    if (!active(version)) return null;
+    final valid = grant;
+    if (valid == null || !valid.expires.isAfter(clock())) return null;
+    return valid.token;
+  }
+
+  Future<T> authorized<T>(int version, Future<T> Function(String) send) async {
+    const unavailable = DriverFailure(
+      'Sessão indisponível. Consulte novamente.',
+    );
+    if (!active(version)) throw unavailable;
+    final token = await ensureValidToken();
+    if (!active(version) || token == null || grant?.token != token)
+      throw unavailable;
+    try {
+      final response = await send(token);
+      if (!active(version)) throw unavailable;
+      return response;
+    } on DriverFailure catch (error) {
+      if (!active(version)) throw unavailable;
+      if (error.status != 401) rethrow;
+      await handleUnauthorized(token, version);
+      // Não encaminhar o 401 antigo ao callback da tela reconstruída.
+      throw unavailable;
     }
-    return current.token;
   }
 
   void expire() {
@@ -495,9 +574,11 @@ class SessionController extends ChangeNotifier {
   void onAppResumed() {
     if (disposed || grant == null || busy || isRefreshing) return;
     final current = grant!;
-    if (current.isRotating &&
-        !current.refreshUncertain &&
-        (refreshAwaitingRecovery || needsRefreshSoon(current, clock()))) {
+    if (refreshAwaitingRecovery) {
+      if (!current.refreshExpires!.isAfter(clock())) expire();
+      return;
+    }
+    if (needsRefreshSoon(current, clock())) {
       unawaited(refreshSession());
     } else if (!current.expires.isAfter(clock())) {
       expire();
@@ -516,6 +597,7 @@ class SessionController extends ChangeNotifier {
       return;
     }
     generation++;
+    _refreshInFlight = null;
     final version = generation;
     _cancelTimers();
     _profileRequest++;
@@ -539,35 +621,39 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    if (busy && !isRefreshing) return;
-    generation++;
-    _cancelTimers();
-    final current = grant;
+    if (grant == null) return;
+    final current = grant!;
     final inFlight = _refreshInFlight;
     final runId = ++_activeRunId;
     busy = true;
     notice = null;
-    _notify();
+    final clearing = forget();
+    final version = generation;
+    Future<bool> revoke(String token) async {
+      try {
+        await api.logout(token);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
     try {
-      await forget();
-      if (current != null) {
-        try {
-          await api.logout(current.token);
-        } on DriverFailure catch (error) {
-          if (error.status != 401 && notice == null && !disposed) {
-            notice = 'Você saiu deste aparelho. A revogação no servidor não pôde ser confirmada.';
-          }
+      final remote = revoke(current.token);
+      await clearing;
+      var confirmed = await remote;
+      if (inFlight != null) {
+        await inFlight.result.future;
+        final rotated = inFlight.issued;
+        if (rotated != null && rotated.token != current.token) {
+          confirmed = await revoke(rotated.token) || confirmed;
         }
       }
-      if (inFlight != null) {
-        final rotated = await inFlight.future;
-        if (rotated != null && rotated.token != current?.token) {
-          try {
-            await api.logout(rotated.token);
-          } on DriverFailure {
-            // Melhor esforço para revogar o par emitido durante o logout concorrente.
-          }
-        }
+      if (!confirmed && active(version)) {
+        notice = [
+          ?notice,
+          'A revogação no servidor não pôde ser confirmada.',
+        ].join(' ');
       }
     } finally {
       if (!disposed && runId == _activeRunId) {

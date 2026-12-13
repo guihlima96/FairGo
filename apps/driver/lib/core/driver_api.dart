@@ -568,6 +568,6 @@ class DriverApi {
   Future<String> name(String token) async =>
       (await _request('GET', 'me', token: token))['nome'] as String;
   Future<void> logout(String token) async {
-    await _request('DELETE', 'sessoes/atual', token: token);
+    await _request('DELETE', 'sessoes/atual', token: token, expected: 204);
   }
 }
