@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Proxy;
 import java.security.Principal;
 import java.util.*;
+import br.fairgo.seguranca.VerificadorCredencial;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,7 +36,8 @@ class SessoesDriverPoliticaTest {
             public boolean matches(CharSequence raw, String encoded) { throw new AssertionError("Não deve verificar"); }
         };
         var sessoesDesativadas = new SessoesDriver(null, null, null, 0, 0);
-        var contas = new ContaDriver(null, null, encoderSemUso, null, null, null, sessoesDesativadas);
+        var contas = new ContaDriver(null, null, encoderSemUso, null, null, null,
+                new AutenticacaoDriver(null, null, new VerificadorCredencial(encoderSemUso), null, sessoesDesativadas));
 
         for (List<String> modos : List.of(List.of(""), List.of("legada"), List.of("ROTATIVA"),
                 List.of("rotativa", "rotativa"))) {
@@ -54,8 +56,9 @@ class SessoesDriverPoliticaTest {
             public String encode(CharSequence raw) { return "ficticio"; }
             public boolean matches(CharSequence raw, String encoded) { throw new AssertionError(); }
         };
+        var sessoes = new SessoesDriver(null, null, null, 0, 0);
         var contas = new ContaDriver(null, null, encoderSemUso, null, null, null,
-                new SessoesDriver(null, null, null, 0, 0));
+                new AutenticacaoDriver(null, null, new VerificadorCredencial(encoderSemUso), null, sessoes));
         Principal titular = () -> UUID.randomUUID().toString();
         String valido = "Bearer drv_" + "a".repeat(64);
         for (List<String> auths : List.of(List.<String>of(), List.of("Bearer"), List.of("Bearer curta"),

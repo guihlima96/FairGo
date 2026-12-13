@@ -41,45 +41,8 @@ class Seguranca {
         if (producao && tokenLegadoHabilitado) {
             throw new IllegalStateException("Credenciais administrativas legadas não podem ser habilitadas em produção.");
         }
-        var rotasAdminProtegidas = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
         var rotasAuth = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/**");
-        var rotaLogout = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/logout");
-
-        var autenticacao = new OncePerRequestFilter() {
-            @Override
-            protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
-                    throws ServletException, IOException {
-                boolean proteger = rotasAdminProtegidas.matches(req) && !rotasAuth.matches(req);
-                var reserva = proteger ? tentativas.reservar(req.getRemoteAddr()) : null;
-                if (proteger && reserva == null) {
-                    res.setStatus(429);
-                    return;
-                }
-                SessaoAutenticada sessao = autenticarPorSessao(req, db);
-                String identificador = null;
-                if (sessao != null) {
-                    String contexto = req.getHeader(AutenticacaoAdmin.CABECALHO_CONTEXTO);
-                    boolean exigeContexto = rotaLogout.matches(req)
-                            || (proteger && !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod()));
-                    if ((contexto != null && !sessao.contexto().equals(contexto))
-                            || (exigeContexto && contexto == null)) {
-                        if (reserva != null) tentativas.autenticado(reserva);
-                        res.setStatus(401);
-                        return;
-                    }
-                    identificador = sessao.identificador();
-                } else if (tokenLegadoHabilitado) {
-                    identificador = autenticarPorTokenLegado(req, db);
-                }
-                if (identificador != null) {
-                    var principal = new UsernamePasswordAuthenticationToken(identificador, null,
-                            List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
-                    SecurityContextHolder.getContext().setAuthentication(principal);
-                    if (reserva != null) tentativas.autenticado(reserva);
-                }
-                chain.doFilter(req, res);
-            }
-        };
+        var autenticacao = filtroAutenticacao(db, tentativas, tokenLegadoHabilitado);
 
         var emissaoCsrf = new OncePerRequestFilter() {
             @Override
@@ -136,13 +99,55 @@ class Seguranca {
         return sessoes.isEmpty() ? null : sessoes.getFirst();
     }
 
+    static OncePerRequestFilter filtroAutenticacao(JdbcTemplate db, TentativasAdmin tentativas,
+                                                     boolean tokenLegadoHabilitado) {
+        var rotasAdminProtegidas = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
+        var rotasAuth = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/**");
+        var rotaLogout = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/auth/logout");
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+                    throws ServletException, IOException {
+                boolean proteger = rotasAdminProtegidas.matches(req) && !rotasAuth.matches(req);
+                var reserva = proteger ? tentativas.reservar(req.getRemoteAddr()) : null;
+                if (proteger && reserva == null) {
+                    res.setStatus(429);
+                    return;
+                }
+                SessaoAutenticada sessao = autenticarPorSessao(req, db);
+                String identificador = null;
+                if (sessao != null) {
+                    String contexto = req.getHeader(AutenticacaoAdmin.CABECALHO_CONTEXTO);
+                    boolean exigeContexto = rotaLogout.matches(req)
+                            || (proteger && !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod()));
+                    if ((contexto != null && !sessao.contexto().equals(contexto))
+                            || (exigeContexto && contexto == null)) {
+                        if (reserva != null) tentativas.autenticado(reserva);
+                        res.setStatus(401);
+                        return;
+                    }
+                    identificador = sessao.identificador();
+                } else if (tokenLegadoHabilitado) {
+                    identificador = autenticarPorTokenLegado(req, db);
+                }
+                if (identificador != null) {
+                    var principal = new UsernamePasswordAuthenticationToken(identificador, null,
+                            List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+                    SecurityContextHolder.getContext().setAuthentication(principal);
+                    if (reserva != null) tentativas.autenticado(reserva);
+                }
+                chain.doFilter(req, res);
+            }
+        };
+    }
+
     private static String autenticarPorTokenLegado(HttpServletRequest req, JdbcTemplate db) {
-        String auth = req.getHeader("Authorization");
-        if (auth == null || !auth.matches("Bearer [0-9a-f]{64}")) return null;
+        String token = CabecalhoAutorizacao.extrair(req, "Bearer", "[0-9a-f]{64}");
+        if (token == null) return null;
         var ids = db.queryForList("""
                 SELECT admin_id FROM credenciais_admin
                 WHERE digest = ? AND expira_em > CURRENT_TIMESTAMP AND NOT revogada
-                """, String.class, TokenOpaco.hash(auth.substring(7)));
+                """, String.class, TokenOpaco.hash(token));
         return ids.isEmpty() ? null : ids.getFirst();
     }
 }

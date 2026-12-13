@@ -1,7 +1,9 @@
 package br.fairgo;
 
 import java.security.SecureRandom;
+import br.fairgo.seguranca.ConfiguracaoSenhas;
 import br.fairgo.seguranca.DerivacaoLimitada;
+import br.fairgo.seguranca.VerificadorCredencial;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,7 +38,7 @@ class RecuperacaoDriverTest {
                 new ClassPathResource("driver.sql")).execute(fonte);
         db = banco;
         servico = new RecuperacaoDriver(db, new TransactionTemplate(new DataSourceTransactionManager(fonte)),
-                new SegurancaDriver().senhasDriver(2));
+                new ConfiguracaoSenhas().passwordEncoder(2));
         db.update("INSERT INTO usuarios(id,nome,email,perfil) VALUES (?,'Teste',?,'MOTORISTA')", titular,email);
         String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
         db.update("INSERT INTO contas_driver(usuario_id,cpf,celular,senha_hash) VALUES (?,?,'+5511999990000','fixture')",
@@ -123,7 +125,9 @@ class RecuperacaoDriverTest {
         var tentativas = new TentativasDriver(null,null,null,null) {
             @Override void limitarOrigem(String chave,int maximo) {}
         };
-        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30));
+        var servicoSessoes = new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30);
+        var contas = new ContaDriver(db,transacao(),limitado,reset,tentativas,null,
+                new AutenticacaoDriver(db, transacao(), new VerificadorCredencial(limitado), tentativas, servicoSessoes));
         String outroEmail = UUID.randomUUID()+"@example.invalid";
         String cpf = String.format(Locale.ROOT,"%011d",new SecureRandom().nextLong(100_000_000_000L));
         var cadastro = new ContaDriver.Cadastro("Teste",cpf,"11999990000",outroEmail,"teste1234");
@@ -201,7 +205,9 @@ class RecuperacaoDriverTest {
             @Override public Login reservarLogin(String origem,String conta) { return null; }
             @Override void sucesso(Login reserva) { fail("Login recusado não devolve reserva"); }
         };
-        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null,new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30));
+        var sessoes = new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(3)), 900, 30);
+        var contas = new ContaDriver(db,transacao(),encoder,servico,tentativas,null,
+                new AutenticacaoDriver(db, transacao(), new VerificadorCredencial(encoder), tentativas, sessoes));
         var req = requisicao();
         for (var login : List.of(new ContaDriver.Login(email,"antiga"),
                 new ContaDriver.Login(UUID.randomUUID().toString(),"ausente"))) {
