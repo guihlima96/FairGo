@@ -5,6 +5,7 @@ import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import br.fairgo.seguranca.VerificadorCredencial;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,8 +44,9 @@ class SessoesDriverTest {
             @Override public Login reservarLogin(String origem, String conta) { return null; }
             @Override void sucesso(Login reserva) {}
         };
+        var sessoes = new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(maxSessoes)), 900, 30);
         return new ContaDriver(db, tx, encoder, rec, tentativas, null,
-                new SessoesDriver(db, BancoTeste.transacao(db), new LimiteSessoes(db, new PoliticaSessao(maxSessoes)), 900, 30));
+                new AutenticacaoDriver(db, tx, new VerificadorCredencial(encoder), tentativas, sessoes));
     }
 
     private static PasswordEncoder encoderOk() {
