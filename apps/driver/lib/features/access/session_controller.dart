@@ -538,8 +538,9 @@ class SessionController extends ChangeNotifier {
     );
     if (!active(version)) throw unavailable;
     final token = await ensureValidToken();
-    if (!active(version) || token == null || grant?.token != token)
+    if (!active(version) || token == null || grant?.token != token) {
       throw unavailable;
+    }
     try {
       final response = await send(token);
       if (!active(version)) throw unavailable;

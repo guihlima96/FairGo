@@ -7,6 +7,7 @@ import 'package:fairgo_driver/core/session_store.dart';
 import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/features/access/driver_session.dart';
 import 'package:fairgo_driver/features/access/session_controller.dart';
+import 'package:fairgo_driver/features/access/session_api.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,6 +77,13 @@ class _FakeDriverApi extends DriverApi {
   final Future<Grant> Function(String id, String password)? onLogin;
   final Future<Grant> Function(String refreshToken)? onRenew;
   final List<String> renewCalls = [];
+  final writes = <String>[];
+  @override
+  Future<String> createVehicle(String token, String plate) async {
+    writes.add(token);
+    throw const DriverFailure('Resultado incerto');
+  }
+
   bool offlineLogout = false;
   final List<String> logoutCalls = [];
 
@@ -227,12 +235,33 @@ void main() {
     },
   );
 
+  test('escrita usa o acesso renovado uma vez e respeita a geração', () async {
+    final api = _FakeDriverApi(profileName: 'A');
+    final ctrl = SessionController(api: api, store: _FakeMemoryStore('teste'))
+      ..grant = pair(DateTime.now(), access: -1);
+    addTearDown(ctrl.dispose);
+    final scoped = SessionApi(ctrl, ctrl.generation);
+    final old = ctrl.grant!.token;
+    await expectLater(
+      scoped.createVehicle(old, 'ABC1234'),
+      throwsA(isA<DriverFailure>()),
+    );
+    expect(api.writes, [ctrl.grant!.token]);
+    expect(api.writes.single, isNot(old));
+    await ctrl.logout();
+    await expectLater(
+      scoped.createVehicle(old, 'ABC1234'),
+      throwsA(isA<DriverFailure>()),
+    );
+    expect(api.writes, hasLength(1));
+  });
+
   test('401 simultâneos, tardios e operação de outra geração', () async {
     final now = DateTime.now();
     final api = _FakeDriverApi(
       profileName: 'A',
       onLogin: (_, _) async =>
-          Grant('outra', now.add(const Duration(hours: 1))),
+          Grant('outra-conta', now.add(const Duration(hours: 1))),
     );
     final ctrl = SessionController(api: api, store: _FakeMemoryStore('teste'))
       ..grant = pair(now)
@@ -259,7 +288,7 @@ void main() {
       ctrl.authorized(version, (_) => fail('envio antigo')),
       throwsA(isA<DriverFailure>()),
     );
-    expect(ctrl.grant!.token, 'outra');
+    expect(ctrl.grant!.token, 'outra-conta');
   });
 
   testWidgets('backoff termina na expiração do refresh', (t) async {

@@ -29,10 +29,15 @@ class SessionStore {
   }
 
   // Substitui o registro cifrado inteiro, sem tokens, se a exclusão falhar.
-  Future<void> invalidate() => channel.invokeMethod<void>(
-    'save',
-    jsonEncode({'origin': origin, 'invalidada': true}),
-  );
+  Future<void> invalidate() async {
+    await channel.invokeMethod<void>(
+      'save',
+      jsonEncode({'origin': origin, 'invalidada': true}),
+    );
+    if (await read() != null) {
+      throw PlatformException(code: 'session_storage');
+    }
+  }
 
   Future<void> clear() => channel.invokeMethod<void>('clear');
 }

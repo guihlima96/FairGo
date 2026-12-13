@@ -79,6 +79,8 @@ final class AndroidSessionStore {
         try {
             String value = session.read();
             if (value == null) return null;
+            // Um marcador cifrado continua válido mesmo se o sistema recusar exclusões.
+            if (new JSONObject(value).optBoolean("invalidada", false)) return null;
             if (isValidSessionPayload(value)) return value;
             session.clear();
             return null;

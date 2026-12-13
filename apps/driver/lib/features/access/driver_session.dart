@@ -1,5 +1,3 @@
-import 'session_api.dart';
-
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +6,7 @@ import '../../core/driver_api.dart';
 import '../../core/session_store.dart';
 import '../../core/theme.dart';
 import 'login_page.dart';
+import 'session_api.dart';
 import 'session_controller.dart';
 
 import 'email_access.dart';
@@ -150,16 +149,22 @@ class _DriverSessionState extends State<DriverSession>
                     builder: (_) => RecoveryPage(api: widget.api),
                   ),
                 );
-                if (reset == true && mounted) {
+                if (reset == true && controller.active(version)) {
                   await controller.run(() async {
                     final saved = await widget.store.read();
+                    if (!controller.active(version)) return;
                     if (saved != null) {
                       try {
                         await widget.api.perfil(saved.token);
                       } on DriverFailure {
-                        await controller.forget();
+                        if (!controller.active(version)) return;
+                        await controller.forget(
+                          message: 'Senha redefinida. Entre com a nova senha.',
+                        );
+                        return;
                       }
                     }
+                    if (!controller.active(version)) return;
                     controller.notice =
                         'Senha redefinida. Entre com a nova senha.';
                   });

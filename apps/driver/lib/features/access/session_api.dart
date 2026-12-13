@@ -57,16 +57,19 @@ class SessionApi extends DriverApi {
       _send((t) => session.api.analyzePdf(t, bytes));
 
   @override
-  Future<void> attachManualCrlv(String token, String id, Uint8List bytes) =>
-      _send((t) => session.api.attachManualCrlv(t, id, bytes));
+  Future<void> attachManualCrlv(
+    String token,
+    String vehicleId,
+    Uint8List bytes,
+  ) => _send((t) => session.api.attachManualCrlv(t, vehicleId, bytes));
 
   @override
   Future<void> attachPdf(
     String token,
-    Vehicle vehicle,
+    Vehicle v,
     Uint8List bytes,
     String proof,
-  ) => _send((t) => session.api.attachPdf(t, vehicle, bytes, proof));
+  ) => _send((t) => session.api.attachPdf(t, v, bytes, proof));
 
   @override
   Future<String> solicitarCodigo(String token) =>
