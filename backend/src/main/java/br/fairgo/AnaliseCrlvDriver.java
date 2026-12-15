@@ -112,7 +112,7 @@ class AnaliseCrlvDriver {
                 SELECT v.placa,d.veiculo_id IS NOT NULL AS salvo,d.ano_fabricacao,c.id AS revisao FROM veiculos v
                 LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
                 LEFT JOIN documentos_cadastro c ON c.veiculo_id=v.id AND c.tipo='CRLV'
-                WHERE v.id=? AND v.motorista_id=? AND v.desvinculado_em IS NULL
+                WHERE v.id=? AND v.motorista_id=?
                 """,id,titular);
             if (linhas.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
             var linha=linhas.get(0);
