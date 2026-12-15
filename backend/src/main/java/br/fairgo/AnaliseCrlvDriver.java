@@ -77,7 +77,7 @@ class AnaliseCrlvDriver {
                     ano.numero()>Year.now(ZoneId.of("America/Sao_Paulo")).getValue()))
                 ano=new Valor(Estado.INVALIDO,null,null);
             return new Previa(r.documento(),placa,ano,false,prova(titular,bytes));
-        } catch (PdfSeguro.Ocupado e) { throw new ResponseStatusException(TOO_MANY_REQUESTS); }
+        } catch (ProcessoPdf.Ocupado e) { throw new ResponseStatusException(TOO_MANY_REQUESTS); }
           catch (java.net.SocketTimeoutException e) { throw new ResponseStatusException(GATEWAY_TIMEOUT); }
           catch (IOException e) { throw new ResponseStatusException(BAD_REQUEST); }
     }
@@ -112,7 +112,7 @@ class AnaliseCrlvDriver {
                 SELECT v.placa,d.veiculo_id IS NOT NULL AS salvo,d.ano_fabricacao,c.id AS revisao FROM veiculos v
                 LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
                 LEFT JOIN documentos_cadastro c ON c.veiculo_id=v.id AND c.tipo='CRLV'
-                WHERE v.id=? AND v.motorista_id=?
+                WHERE v.id=? AND v.motorista_id=? AND v.desvinculado_em IS NULL
                 """,id,titular);
             if (linhas.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
             var linha=linhas.get(0);
