@@ -128,11 +128,14 @@ class _DriverSessionState extends State<DriverSession>
     if (currentGrant != null &&
         controller.approved &&
         destination == _Destination.central) {
-      return DriverCentral(
-        profile: () => setState(() => destination = _Destination.account),
-        vehicles: () =>
-            setState(() => destination = _Destination.vehiclesFromCentral),
-        logout: controller.logout,
+      return Theme(
+        data: driverAppearance(context),
+        child: DriverCentral(
+          profile: () => setState(() => destination = _Destination.account),
+          vehicles: () =>
+              setState(() => destination = _Destination.vehiclesFromCentral),
+          logout: controller.logout,
+        ),
       );
     }
     return Theme(

@@ -38,11 +38,12 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
+        theme: driverLightAppearance,
         home: DriverCentral(profile: () {}, vehicles: () {}, logout: () {}),
       ),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Obter localização'));
+    await t.tap(find.byTooltip('Obter localização'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Recentralizar'));
     await t.pumpAndSettle();
@@ -62,48 +63,100 @@ void main() {
     });
   });
 
-  for (final size in [const Size(360, 740), const Size(740, 360)]) {
-    testWidgets('central offline em $size', (t) async {
+  testWidgets(
+    'funcionalidades indisponíveis mantêm estado offline sem simular dados',
+    (t) async {
       simulateAndroidMap(t);
-      if (const bool.fromEnvironment('CAPTURA_CENTRAL')) {
-        await t.runAsync(() async {
-          final bytes = await File(
-            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-          ).readAsBytes();
-          final loader = FontLoader('Roboto')
-            ..addFont(Future.value(ByteData.sublistView(bytes)));
-          await loader.load();
-        });
-      }
-      await t.binding.setSurfaceSize(size);
-      addTearDown(() => t.binding.setSurfaceSize(null));
-      var vehicles = 0;
+      var profileTaps = 0;
       await t.pumpWidget(
         MaterialApp(
-          theme: driverTheme,
-          home: RepaintBoundary(
-            key: const Key('central'),
-            child: DriverCentral(
-              profile: () {},
-              vehicles: () {
-                vehicles++;
-              },
-              logout: () {},
-            ),
+          theme: driverLightAppearance,
+          home: DriverCentral(
+            profile: () => profileTaps++,
+            vehicles: () {},
+            logout: () {},
           ),
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('Offline'), findsOneWidget);
-      if (const bool.fromEnvironment('CAPTURA_CENTRAL')) {
-        await expectLater(
-          find.byKey(const Key('central')),
-          matchesGoldenFile('capturas/central-${size.width.toInt()}.png'),
-        );
+
+      expect(find.text('Você está offline'), findsOneWidget);
+      expect(find.text('Ficar online'), findsOneWidget);
+      expect(find.text('Alta demanda'), findsNothing);
+      expect(find.text('Demanda por viagens'), findsNothing);
+
+      for (final (finder, expected) in [
+        (
+          find.text('Ficar online'),
+          'Disponibilidade online ainda indisponível',
+        ),
+        (find.text('Ganhos'), 'Ganhos ainda indisponível'),
+        (find.byTooltip('Destino'), 'Definição de destino ainda indisponível'),
+        (find.byTooltip('Notificações'), 'Notificações ainda indisponíveis'),
+        (find.byTooltip('Emergência'), 'Área de emergência ainda indisponível'),
+      ]) {
+        await t.tap(finder);
+        await t.pumpAndSettle();
+        expect(find.textContaining(expected), findsOneWidget);
+        expect(find.text('Você está offline'), findsOneWidget);
       }
-      await t.tap(find.byTooltip('Meus veículos'));
-      expect(vehicles, 1);
-      expect(t.takeException(), isNull);
-    });
+
+      await t.tap(find.text('Conta'));
+      expect(profileTaps, 1);
+    },
+  );
+
+  for (final themeEntry in [
+    (name: 'claro', theme: driverLightAppearance),
+    (name: 'escuro', theme: driverDarkAppearance),
+  ]) {
+    for (final size in [const Size(360, 740), const Size(740, 360)]) {
+      testWidgets('central offline ${themeEntry.name} em $size', (t) async {
+        simulateAndroidMap(t);
+        if (const bool.fromEnvironment('CAPTURA_CENTRAL')) {
+          await t.runAsync(() async {
+            final bytes = await File(
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+            ).readAsBytes();
+            final loader = FontLoader('Roboto')
+              ..addFont(Future.value(ByteData.sublistView(bytes)));
+            await loader.load();
+          });
+        }
+        await t.binding.setSurfaceSize(size);
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        var profiles = 0;
+        await t.pumpWidget(
+          MaterialApp(
+            theme: themeEntry.theme,
+            home: RepaintBoundary(
+              key: const Key('central'),
+              child: DriverCentral(
+                profile: () => profiles++,
+                vehicles: () {},
+                logout: () {},
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Você está offline'), findsOneWidget);
+        expect(find.text('Ficar online'), findsOneWidget);
+        expect(find.text('Mapa'), findsOneWidget);
+        expect(find.text('Ganhos'), findsOneWidget);
+        expect(find.text('Conta'), findsOneWidget);
+        if (const bool.fromEnvironment('CAPTURA_CENTRAL')) {
+          await expectLater(
+            find.byKey(const Key('central')),
+            matchesGoldenFile(
+              'capturas/central-${themeEntry.name}-${size.width.toInt()}.png',
+            ),
+          );
+        }
+        await t.tap(find.text('Conta'));
+        expect(profiles, 1);
+        expect(t.takeException(), isNull);
+      });
+    }
   }
 }
