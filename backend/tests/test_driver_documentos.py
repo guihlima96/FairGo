@@ -599,17 +599,17 @@ class DocumentosDriver(unittest.TestCase):
         v_rejeitado = request(veiculos, 201, {"placa": self.placa()}, "POST", token)["id"]
         request(f"{veiculos}/{v_rejeitado}/dados", 204, dados, "PUT", token)
         enviar_arquivo(f"{veiculos}/{v_rejeitado}/crlv", token)
-        call(f"validacao/VEICULO/{v_rejeitado}/decisoes", 201, {"situacao": "REJEITADO", "motivo": "Teste"})
+        call(f"validacao/VEICULO/{v_rejeitado}/decisoes", 201, {"situacao": "REJEITADO", "motivo": "Teste"}, "POST")
 
         self.assertTrue(request(situacao, 200, token=token)["preElegibilidade"]["motoristaEVeiculoAprovados"])
 
         # Outro motorista e veículo inexistente recebem 404.
-        request(f"{veiculos}/{v_aprovado}", 404, metodo="DELETE", token=outro)
-        request(f"{veiculos}/00000000-0000-0000-0000-000000000000", 404, metodo="DELETE", token=token)
+        request(f"{veiculos}/{v_aprovado}", 404, method="DELETE", token=outro)
+        request(f"{veiculos}/00000000-0000-0000-0000-000000000000", 404, method="DELETE", token=token)
 
         # Desvincula o veículo aprovado (idempotente na repetição).
-        request(f"{veiculos}/{v_aprovado}", 204, metodo="DELETE", token=token)
-        request(f"{veiculos}/{v_aprovado}", 204, metodo="DELETE", token=token)
+        request(f"{veiculos}/{v_aprovado}", 204, method="DELETE", token=token)
+        request(f"{veiculos}/{v_aprovado}", 204, method="DELETE", token=token)
 
         # Pré-elegibilidade atualizada e lista Driver não exibe mais o veículo.
         atual = request(situacao, 200, token=token)
@@ -627,8 +627,8 @@ class DocumentosDriver(unittest.TestCase):
         request(veiculos, 409, {"placa": placa_aprovada}, "POST", token)
 
         # Desvincula também pendente e rejeitado; Admin preserva histórico/documentos e bloqueia decisão.
-        request(f"{veiculos}/{v_pendente}", 204, metodo="DELETE", token=token)
-        request(f"{veiculos}/{v_rejeitado}", 204, metodo="DELETE", token=token)
+        request(f"{veiculos}/{v_pendente}", 204, method="DELETE", token=token)
+        request(f"{veiculos}/{v_rejeitado}", 204, method="DELETE", token=token)
 
         detalhe_admin = call(f"validacao/VEICULO/{v_aprovado}", 200)
         self.assertTrue(detalhe_admin["desvinculado"])
@@ -638,7 +638,7 @@ class DocumentosDriver(unittest.TestCase):
 
         # Admin não pode aprovar/decidir nem editar veículo pendente já desvinculado.
         request(f"{veiculos}/{v_pendente}/dados", 404, dados, "PUT", token)
-        call(f"validacao/VEICULO/{v_pendente}/decisoes", 409, {"situacao": "REJEITADO", "motivo": "Bloqueado"})
+        call(f"validacao/VEICULO/{v_pendente}/decisoes", 409, {"situacao": "REJEITADO", "motivo": "Bloqueado"}, "POST")
         call(f"validacao/VEICULO/{v_pendente}/dados", 409, dados, "PUT")
         pendentes = call("validacao/pendentes", 200)
         self.assertNotIn(v_pendente, {item["id"] for item in pendentes})
