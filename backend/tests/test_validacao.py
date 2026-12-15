@@ -304,10 +304,20 @@ class Validacao(unittest.TestCase):
         self.assertTrue(copia.startswith(b"%PDF-"))
         self.assertNotEqual(copia, marcado)
         self.assertNotIn(b"/JavaScript", copia)
+        self.assertEqual(call(path + "/documentos/" + doc["id"] + "/paginas", 200), {"totalPaginas": 1})
+        self.assertTrue(call(path + "/documentos/" + doc["id"] + "/paginas/1", 200).startswith(b"\xff\xd8"))
+        call(path + "/documentos/" + doc["id"] + "/paginas/0", 400)
+        call(path + "/documentos/" + doc["id"] + "/paginas/2", 422)
+        call(path + "/documentos/" + doc["id"] + "/paginas", 401, token=None)
+        call(path + "/documentos/" + doc["id"] + "/paginas/1", 401, token=None)
         ids = [upload(path, "FOTO_PERFIL")["id"]]
+        call(path + "/documentos/" + ids[0] + "/paginas", 400)
         for tipo in ("ANTECEDENTES", "RESIDENCIA"):
-            revisao = upload(path, tipo, image=pdf_teste())["id"]
+            revisao = upload(path, tipo, image=pdf_teste(3 if tipo == "RESIDENCIA" else 1))["id"]
             self.assertTrue(call(path + "/documentos/" + revisao, 200).startswith(b"%PDF-"))
+            if tipo == "RESIDENCIA":
+                self.assertEqual(call(path + "/documentos/" + revisao + "/paginas", 200), {"totalPaginas": 3})
+                self.assertTrue(call(path + "/documentos/" + revisao + "/paginas/3", 200).startswith(b"\xff\xd8"))
             ids.append(revisao)
         for ear, validade in [("false", "2099-01-01"), ("true", "2000-01-01")]:
             cnh = upload(path, "CNH", {"ear": ear, "validade": validade})["id"]

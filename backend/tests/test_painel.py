@@ -67,10 +67,8 @@ class Painel(unittest.TestCase):
         checkbox = linha.find_element(By.TAG_NAME, "input")
         linha.find_element(By.TAG_NAME, "button").click()
         espera.until(lambda _: campo("visor").is_displayed()
-                     and (campo("pdf").is_displayed() or checkbox.is_enabled()))
-        if campo("pdf").is_displayed():
-            campo("pdf").click()
-            espera.until(lambda _: checkbox.is_enabled())
+                     and campo("imagem").is_displayed()
+                     and checkbox.is_enabled())
         checkbox.click()
         campo("fechar").click()
         espera.until(lambda _: not campo("visor").is_displayed())
@@ -345,6 +343,101 @@ class Painel(unittest.TestCase):
         navegador.refresh()
         espera.until(lambda _: "/admin/index.html" in navegador.current_url
                      and "Admin Aba B" in campo("adminIdentificacao").text)
+        self._verificar_sem_erros_csp(navegador)
+
+    def test_visualizador_pdf_multipagina_zoom_e_troca(self):
+        self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
+        email = f"pdf-{uuid.uuid4().hex[:8]}@fairgo.local"
+        senha = "SenhaPdf!123"
+        admin_id = criar_conta_admin("pdf-" + uuid.uuid4().hex[:6], "Admin PDF", email, senha)
+        self.addCleanup(remover_conta_admin, admin_id)
+        definir_sessao_admin(SessaoAdminHttp(email, senha))
+        self.addCleanup(definir_sessao_admin, None)
+
+        nome = "Motorista PDF " + uuid.uuid4().hex
+        motorista = call("usuarios", 201, {"nome": nome, "email": uuid.uuid4().hex + "@example.com",
+                                           "perfil": "MOTORISTA"}, "POST")["id"]
+        upload("validacao/MOTORISTA/" + motorista, "CNH",
+               {"ear": "true", "validade": "2099-12-31"}, image=pdf_teste(1))
+        upload("validacao/MOTORISTA/" + motorista, "RESIDENCIA", image=pdf_teste(3))
+        upload("validacao/MOTORISTA/" + motorista, "FOTO_PERFIL")
+        upload("validacao/MOTORISTA/" + motorista, "ANTECEDENTES")
+
+        placa = "PDF" + str(uuid.uuid4().int % 10000).zfill(4)
+        veiculo = call("veiculos", 201, {"placa": placa, "motoristaId": motorista}, "POST")["id"]
+        upload("validacao/VEICULO/" + veiculo, "CRLV", image=pdf_teste(2))
+
+        navegador = self._criar_navegador()
+        espera = WebDriverWait(navegador, 15)
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+
+        self._login_navegador(navegador, espera, email, senha, "Admin PDF")
+        self._abrir_cadastro(navegador, espera, nome)
+
+        # 1. PDF de 3 páginas abre diretamente no painel sem exigir download e habilita conferência.
+        linha_res = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='RESIDENCIA']]")
+        cb_res = linha_res.find_element(By.TAG_NAME, "input")
+        self.assertFalse(cb_res.is_enabled())
+        linha_res.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed()
+                     and campo("imagem").is_displayed()
+                     and campo("indicadorPagina").text == "Página 1 de 3"
+                     and cb_res.is_enabled())
+        self.assertTrue(campo("pdf").is_displayed())
+        self.assertFalse(campo("paginaAnterior").is_enabled())
+        self.assertTrue(campo("proximaPagina").is_enabled())
+
+        # 2. Zoom e ajuste à largura.
+        self.assertEqual(campo("indicadorZoom").text, "Ajustado")
+        campo("zoomMais").click()
+        self.assertEqual(campo("indicadorZoom").text, "125%")
+        self.assertIn("zoom-125", campo("imagem").get_attribute("class"))
+        campo("zoomMenos").click()
+        self.assertEqual(campo("indicadorZoom").text, "100%")
+        campo("zoomAjustar").click()
+        self.assertEqual(campo("indicadorZoom").text, "Ajustado")
+        self.assertIn("ajustado", campo("imagem").get_attribute("class"))
+
+        # 3. Navegação entre páginas.
+        campo("proximaPagina").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 2 de 3")
+        self.assertTrue(campo("paginaAnterior").is_enabled())
+        self.assertTrue(campo("proximaPagina").is_enabled())
+        campo("proximaPagina").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 3 de 3")
+        self.assertFalse(campo("proximaPagina").is_enabled())
+        campo("paginaAnterior").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 2 de 3")
+
+        # 4. Fechamento e reabertura sucessivos (PDF 1 página e JPEG).
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+        linha_cnh = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CNH']]")
+        linha_cnh.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 1")
+        self.assertFalse(campo("paginaAnterior").is_enabled())
+        self.assertFalse(campo("proximaPagina").is_enabled())
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+
+        linha_foto = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='FOTO_PERFIL']]")
+        linha_foto.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed()
+                     and campo("imagem").is_displayed()
+                     and linha_foto.find_element(By.TAG_NAME, "input").is_enabled())
+        self.assertFalse(campo("controlesPagina").is_displayed())
+        self.assertFalse(campo("pdf").is_displayed())
+
+        # 5. Troca para veículo fecha visor anterior e abre CRLV de 2 páginas.
+        self._abrir_cadastro(navegador, espera, placa)
+        self.assertFalse(campo("visor").is_displayed())
+        linha_crlv = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CRLV']]")
+        linha_crlv.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 2")
+
+        # 6. Logout durante análise limpa visor e redireciona ao login.
+        campo("sair").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         self._verificar_sem_erros_csp(navegador)
 
 
