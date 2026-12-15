@@ -54,10 +54,28 @@ class CadastroCompartilhado {
         if (motorista != null && alvo == Alvo.MOTORISTA && !motorista.equals(id))
             throw new ResponseStatusException(NOT_FOUND);
         var rows = db.queryForList("SELECT situacao FROM " + alvo.tabela + " WHERE id=?" + alvo.filtro
-                + (conferirDono ? " AND motorista_id=?" : "") + (bloquear ? " FOR UPDATE" : ""),
+                + (conferirDono ? " AND motorista_id=? AND desvinculado_em IS NULL" : "")
+                + (bloquear ? " FOR UPDATE" : ""),
                 String.class, conferirDono ? new Object[]{id,motorista} : new Object[]{id});
         if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
         return rows.get(0);
+    }
+
+    void desvincularVeiculo(UUID id, UUID motorista, Principal responsavel) {
+        transacao.executeWithoutResult(status -> {
+            var rows = db.queryForList(
+                    "SELECT desvinculado_em FROM veiculos WHERE id=? AND motorista_id=? FOR UPDATE",
+                    id, motorista);
+            if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
+            verificarSemCorridaAtiva(id);
+            if (rows.get(0).get("desvinculado_em") != null) return;
+            db.update("UPDATE veiculos SET desvinculado_em=clock_timestamp(), desvinculado_por=? WHERE id=?",
+                    responsavel.getName(), id);
+        });
+    }
+
+    private void verificarSemCorridaAtiva(UUID veiculoId) {
+        // Ponto de integração reservado para impedir desvinculação durante corrida ativa (módulo futuro).
     }
 
     ResultadoCadastro criarVeiculo(UUID motorista, String valor) {

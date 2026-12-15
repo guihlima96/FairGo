@@ -178,7 +178,8 @@ function mostrarFila() {
         evidencias.style.display = "block";
         evidencias.textContent = "Enviados: " + (cadastro.enviados.join(", ") || "nenhum") +
             ". Ausentes: " + (cadastro.ausentes.join(", ") || "nenhum") + "." +
-            (cadastro.tipo === "VEICULO" ? " Dados técnicos " + (cadastro.dadosTecnicosPresentes ? "presentes." : "ausentes.") : "");
+            (cadastro.tipo === "VEICULO" ? " Dados técnicos " + (cadastro.dadosTecnicosPresentes ? "presentes." : "ausentes.") : "") +
+            (cadastro.desvinculado ? " (Desvinculado)" : "");
         linha.append(evidencias);
         if (cadastro.codigoPublico) linha.append("Motivo público: " + cadastro.codigoPublico);
     }
@@ -231,7 +232,7 @@ async function consultar(tipo, id, nome, opcoes = {}) {
     el("titulo").textContent = cadastro.nomeMotorista || nome;
     el("identidade").checked = false;
     el("identificacao").hidden = tipo !== "MOTORISTA";
-    el("situacao").textContent = "Situação: " + cadastro.situacao;
+    el("situacao").textContent = "Situação: " + cadastro.situacao + (cadastro.desvinculado ? " (Desvinculado)" : "");
     const v = cadastro.dadosVeiculo[0];
     el("dados").textContent = v ? v.portas + " portas · Ar-condicionado: " + (v.ar_condicionado ? "sim" : "não")
         + " · Fabricação: " + v.ano_fabricacao + " · Município (IBGE): " + v.municipio : "";
@@ -286,7 +287,7 @@ async function consultar(tipo, id, nome, opcoes = {}) {
     if (!cadastro.documentos.length) item("documentos", "Nenhum documento cadastrado.");
     for (const h of historico) item("historico", [new Date(h.data).toLocaleString("pt-BR"), h.situacao, h.responsavel, h.motivo, h.codigo_publico, h.documento_publico].filter(Boolean).join(" · "));
     if (!historico.length) item("historico", "Nenhuma decisão registrada.");
-    el("decisao").hidden = !pendente;
+    el("decisao").hidden = !pendente || Boolean(cadastro.desvinculado);
     el("resultado").hidden = false;
     el("aviso").textContent = "Consulta concluída.";
 }

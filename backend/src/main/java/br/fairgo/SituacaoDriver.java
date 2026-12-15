@@ -70,7 +70,7 @@ class SituacaoDriver {
                 FROM veiculos v LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
                 LEFT JOIN documentos_cadastro c ON c.veiculo_id=v.id AND c.tipo='CRLV'
                 LEFT JOIN orientacao_rejeicao_atual r ON r.veiculo_id=v.id
-                WHERE v.motorista_id=? ORDER BY v.placa, v.id
+                WHERE v.motorista_id=? AND v.desvinculado_em IS NULL ORDER BY v.placa, v.id
                 """, (rs, n) -> new Veiculo(rs.getObject("id", UUID.class), rs.getString("placa"),
                         Analise.de(rs), rs.getBoolean("informado"),
                         new Evidencia(Tipo.CRLV, true, rs.getObject("revisao", UUID.class),

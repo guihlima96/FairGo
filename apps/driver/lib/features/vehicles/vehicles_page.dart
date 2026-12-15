@@ -381,6 +381,58 @@ class _VehiclesState extends State<VehiclesPage> {
     ],
     decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
   );
+  Future<void> confirmRemove() async {
+    final v = selected;
+    if (v == null || busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remover veículo'),
+        content: Text(
+          'O veículo ${v.plate} deixará de aparecer na sua lista de veículos disponíveis. Deseja continuar?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirmar remoção'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await run(() => removeAndRefresh(v));
+  }
+
+  Future<void> removeAndRefresh(Vehicle v) async {
+    try {
+      await widget.api.removeVehicle(widget.token, v.id);
+    } on DriverFailure catch (error) {
+      if (error.status != null) rethrow;
+      // Resultado incerto: consulta o estado atual no servidor sem repetir DELETE.
+      final refreshed = await widget.api.vehicles(widget.token);
+      if (!mounted) return;
+      items = refreshed;
+      if (!refreshed.any((item) => item.id == v.id)) {
+        selected = null;
+        view = _View.list;
+        notice = 'Veículo ${v.plate} removido da sua lista.';
+        return;
+      }
+      notice = 'Não foi possível confirmar a remoção. Lista atualizada.';
+      return;
+    }
+    final refreshed = await widget.api.vehicles(widget.token);
+    if (!mounted) return;
+    items = refreshed;
+    selected = null;
+    view = _View.list;
+    notice = 'Veículo ${v.plate} removido da sua lista.';
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: driverAppearance(context),
@@ -559,6 +611,12 @@ class _VehiclesState extends State<VehiclesPage> {
                           FilledButton(
                             onPressed: busy ? null : () => run(save),
                             child: const Text('Salvar dados técnicos'),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : confirmRemove,
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Remover veículo'),
                           ),
                           if (busy) const LinearProgressIndicator(),
                           if (notice != null)

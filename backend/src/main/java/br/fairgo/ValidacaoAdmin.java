@@ -45,6 +45,7 @@ class ValidacaoAdmin {
     @Transactional
     @ResponseStatus(NO_CONTENT)
     public void dados(@PathVariable UUID id, @Valid @RequestBody Dados dados, Principal admin) {
+        exigirVinculado(Alvo.VEICULO, id);
         cadastros.dados(id, dados, admin, null);
     }
 
@@ -52,22 +53,26 @@ class ValidacaoAdmin {
     public Documento enviar(@PathVariable Alvo alvo, @PathVariable UUID id, @PathVariable Tipo tipo,
                     @RequestParam MultipartFile arquivo, @RequestParam(required=false) Boolean ear,
                     @RequestParam(required=false) LocalDate validade, Principal admin) {
+        exigirVinculado(alvo, id);
         return cadastros.enviar(alvo,id,tipo,arquivo,ear,validade,admin,null);
     }
 
     record ItemFila(UUID id, Alvo tipo, String descricao, String situacao, boolean prontoParaAnalise,
-                    Set<Tipo> enviados, Set<Tipo> ausentes, Boolean dadosTecnicosPresentes, String codigoPublico) {}
+                    Set<Tipo> enviados, Set<Tipo> ausentes, Boolean dadosTecnicosPresentes, String codigoPublico,
+                    Boolean desvinculado) {}
 
     @GetMapping("/fila")
     public List<ItemFila> fila() {
         return db.query("""
                 SELECT u.id, 'MOTORISTA' AS alvo, u.nome AS descricao, u.situacao, NULL::boolean AS tecnicos,
-                       ARRAY(SELECT d.tipo FROM documentos_cadastro d WHERE d.motorista_id=u.id) AS tipos, r.codigo_publico
+                       ARRAY(SELECT d.tipo FROM documentos_cadastro d WHERE d.motorista_id=u.id) AS tipos, r.codigo_publico,
+                       NULL::boolean AS desvinculado
                 FROM usuarios u LEFT JOIN orientacao_rejeicao_atual r ON r.motorista_id=u.id
                 WHERE u.perfil='MOTORISTA'
                 UNION ALL
                 SELECT v.id, 'VEICULO', v.placa, v.situacao, t.veiculo_id IS NOT NULL,
-                       ARRAY(SELECT d.tipo FROM documentos_cadastro d WHERE d.veiculo_id=v.id), r.codigo_publico
+                       ARRAY(SELECT d.tipo FROM documentos_cadastro d WHERE d.veiculo_id=v.id), r.codigo_publico,
+                       v.desvinculado_em IS NOT NULL AS desvinculado
                 FROM veiculos v LEFT JOIN dados_veiculo t ON t.veiculo_id=v.id
                 LEFT JOIN orientacao_rejeicao_atual r ON r.veiculo_id=v.id
                 ORDER BY alvo, descricao, id
@@ -80,9 +85,11 @@ class ValidacaoAdmin {
                 if (ausentes.remove(tipo)) enviados.add(tipo);
             }
             Boolean tecnicos = r.getObject("tecnicos", Boolean.class);
+            Boolean desvinculado = r.getObject("desvinculado", Boolean.class);
             return new ItemFila(r.getObject("id", UUID.class), alvo, r.getString("descricao"),
-                    r.getString("situacao"), ausentes.isEmpty() && !Boolean.FALSE.equals(tecnicos),
-                    enviados, ausentes, tecnicos, r.getString("codigo_publico"));
+                    r.getString("situacao"),
+                    ausentes.isEmpty() && !Boolean.FALSE.equals(tecnicos) && !Boolean.TRUE.equals(desvinculado),
+                    enviados, ausentes, tecnicos, r.getString("codigo_publico"), desvinculado);
         });
     }
 
@@ -92,7 +99,8 @@ class ValidacaoAdmin {
                 SELECT id, 'MOTORISTA' AS tipo, nome AS descricao FROM usuarios
                 WHERE perfil='MOTORISTA' AND situacao='PENDENTE'
                 UNION ALL
-                SELECT id, 'VEICULO' AS tipo, placa AS descricao FROM veiculos WHERE situacao='PENDENTE'
+                SELECT id, 'VEICULO' AS tipo, placa AS descricao FROM veiculos
+                WHERE situacao='PENDENTE' AND desvinculado_em IS NULL
                 ORDER BY tipo, descricao, id
                 """);
     }
@@ -104,6 +112,15 @@ class ValidacaoAdmin {
         detalhe.put("nomeMotorista", "");
         if (alvo == Alvo.MOTORISTA) detalhe.putAll(db.queryForMap(
                 "SELECT nome AS \"nomeMotorista\", versao_nome AS \"versaoNome\" FROM usuarios WHERE id=?", id));
+        if (alvo == Alvo.VEICULO) {
+            var vinculo = db.queryForMap("SELECT desvinculado_em, desvinculado_por FROM veiculos WHERE id=?", id);
+            var em = vinculo.get("desvinculado_em");
+            detalhe.put("desvinculado", em != null);
+            if (em != null) {
+                detalhe.put("desvinculadoEm", ((java.sql.Timestamp) em).toInstant());
+                detalhe.put("desvinculadoPor", vinculo.get("desvinculado_por"));
+            }
+        }
         detalhe.putAll(Map.of("situacao",situacao, "documentos",documentos(alvo,id),
                 "dadosVeiculo", alvo == Alvo.VEICULO ? db.queryForList(
                 "SELECT portas, ar_condicionado, ano_fabricacao, municipio FROM dados_veiculo WHERE veiculo_id=?",id) : List.of()));
@@ -137,6 +154,7 @@ class ValidacaoAdmin {
     public void decidir(@PathVariable Alvo alvo, @PathVariable UUID id, @Valid @RequestBody Decisao decisao,
                         Principal admin) {
         if (!cadastros.estado(alvo,id,true).equals("PENDENTE")) throw new ResponseStatusException(CONFLICT);
+        exigirVinculado(alvo, id);
         MotivoPublico.Selecao orientacao = decisao.orientacao();
         if (orientacao != null) {
             if (decisao.situacao() != Resultado.REJEITADO) throw new ResponseStatusException(BAD_REQUEST);
@@ -183,6 +201,13 @@ class ValidacaoAdmin {
             throw new ResponseStatusException(BAD_REQUEST);
         if (documentos(alvo,id).stream().noneMatch(d -> d.id().equals(orientacao.revisao())
                 && d.tipo().name().equals(orientacao.documento()))) throw new ResponseStatusException(CONFLICT);
+    }
+
+    private void exigirVinculado(Alvo alvo, UUID id) {
+        if (alvo != Alvo.VEICULO) return;
+        var rows = db.queryForList("SELECT desvinculado_em FROM veiculos WHERE id=?", id);
+        if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
+        if (rows.get(0).get("desvinculado_em") != null) throw new ResponseStatusException(CONFLICT);
     }
 
     private boolean veiculoElegivel(UUID id) {

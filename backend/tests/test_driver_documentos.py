@@ -575,6 +575,77 @@ class DocumentosDriver(unittest.TestCase):
         self.assertEqual(fotos[0]["revisaoAtual"], ultima_foto)
         enviar_arquivo("/api/driver/me/documentos/FOTO_PERFIL", outro)
 
+    def test_desvinculacao_veicular_preserva_historico_unicidade_e_bloqueia_mutacoes(self):
+        motorista, token = self.motorista()
+        _, outro = self.motorista()
+        decidir("validacao/MOTORISTA/" + motorista, self.documentos_obrigatorios(token), 201)
+        dados = {
+            "portas": 4,
+            "arCondicionado": True,
+            "anoFabricacao": datetime.date.today().year,
+            "municipio": "0000002",
+        }
+        veiculos = "/api/driver/veiculos"
+        situacao = "/api/driver/me/situacao"
+
+        # Cria veículo pendente, veículo aprovado e veículo rejeitado.
+        placa_aprovada = self.placa()
+        v_pendente = request(veiculos, 201, {"placa": self.placa()}, "POST", token)["id"]
+        v_aprovado = request(veiculos, 201, {"placa": placa_aprovada}, "POST", token)["id"]
+        request(f"{veiculos}/{v_aprovado}/dados", 204, dados, "PUT", token)
+        crlv_aprovado = enviar_arquivo(f"{veiculos}/{v_aprovado}/crlv", token)["id"]
+        decidir(f"validacao/VEICULO/{v_aprovado}", [crlv_aprovado], 201)
+
+        v_rejeitado = request(veiculos, 201, {"placa": self.placa()}, "POST", token)["id"]
+        request(f"{veiculos}/{v_rejeitado}/dados", 204, dados, "PUT", token)
+        enviar_arquivo(f"{veiculos}/{v_rejeitado}/crlv", token)
+        call(f"validacao/VEICULO/{v_rejeitado}/decisoes", 201, {"situacao": "REJEITADO", "motivo": "Teste"})
+
+        self.assertTrue(request(situacao, 200, token=token)["preElegibilidade"]["motoristaEVeiculoAprovados"])
+
+        # Outro motorista e veículo inexistente recebem 404.
+        request(f"{veiculos}/{v_aprovado}", 404, metodo="DELETE", token=outro)
+        request(f"{veiculos}/00000000-0000-0000-0000-000000000000", 404, metodo="DELETE", token=token)
+
+        # Desvincula o veículo aprovado (idempotente na repetição).
+        request(f"{veiculos}/{v_aprovado}", 204, metodo="DELETE", token=token)
+        request(f"{veiculos}/{v_aprovado}", 204, metodo="DELETE", token=token)
+
+        # Pré-elegibilidade atualizada e lista Driver não exibe mais o veículo.
+        atual = request(situacao, 200, token=token)
+        self.assertFalse(atual["preElegibilidade"]["motoristaEVeiculoAprovados"])
+        self.assertEqual({v["id"] for v in atual["veiculos"]}, {v_pendente, v_rejeitado})
+        self.assertEqual({v["id"] for v in request(veiculos, 200, token=token)}, {v_pendente, v_rejeitado})
+        request(f"{veiculos}/{v_aprovado}", 404, token=token)
+
+        # Novas alterações pelo Driver são bloqueadas após desvinculação.
+        request(f"{veiculos}/{v_aprovado}/dados", 404, dados, "PUT", token)
+        enviar_arquivo(f"{veiculos}/{v_aprovado}/crlv", token, status=404)
+
+        # Unicidade da placa preservada (nem outro motorista nem o mesmo podem recadastrar).
+        request(veiculos, 409, {"placa": placa_aprovada}, "POST", outro)
+        request(veiculos, 409, {"placa": placa_aprovada}, "POST", token)
+
+        # Desvincula também pendente e rejeitado; Admin preserva histórico/documentos e bloqueia decisão.
+        request(f"{veiculos}/{v_pendente}", 204, metodo="DELETE", token=token)
+        request(f"{veiculos}/{v_rejeitado}", 204, metodo="DELETE", token=token)
+
+        detalhe_admin = call(f"validacao/VEICULO/{v_aprovado}", 200)
+        self.assertTrue(detalhe_admin["desvinculado"])
+        self.assertEqual(detalhe_admin["situacao"], "APROVADO")
+        self.assertEqual(detalhe_admin["documentos"][0]["id"], crlv_aprovado)
+        call(f"validacao/VEICULO/{v_aprovado}/documentos/{crlv_aprovado}", 200)
+
+        # Admin não pode aprovar/decidir nem editar veículo pendente já desvinculado.
+        request(f"{veiculos}/{v_pendente}/dados", 404, dados, "PUT", token)
+        call(f"validacao/VEICULO/{v_pendente}/decisoes", 409, {"situacao": "REJEITADO", "motivo": "Bloqueado"})
+        call(f"validacao/VEICULO/{v_pendente}/dados", 409, dados, "PUT")
+        pendentes = call("validacao/pendentes", 200)
+        self.assertNotIn(v_pendente, {item["id"] for item in pendentes})
+        fila = {item["id"]: item for item in call("validacao/fila", 200)}
+        self.assertTrue(fila[v_aprovado]["desvinculado"])
+        self.assertFalse(fila[v_pendente]["prontoParaAnalise"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

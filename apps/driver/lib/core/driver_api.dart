@@ -443,6 +443,15 @@ class DriverApi {
     );
   }
 
+  Future<void> removeVehicle(String token, String id) async {
+    await _request(
+      'DELETE',
+      'veiculos/${Vehicle.checkedId(id)}',
+      expected: 204,
+      token: token,
+    );
+  }
+
   Future<String> cadastrar(Map<String, String> dados) async {
     try {
       return (await _request('POST', 'contas', body: dados))['id'] as String;

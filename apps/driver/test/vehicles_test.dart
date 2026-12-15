@@ -20,7 +20,10 @@ class VehiclesApi extends DriverApi {
     crlvAssisted = assisted;
   }
   Vehicle? saved;
-  bool uncertain = false, expired = false, offlineRefresh = false;
+  bool uncertain = false,
+      uncertainRemoval = false,
+      expired = false,
+      offlineRefresh = false;
   DriverFailure? analyzeError, attachError;
   Completer<void>? attachGate;
   @override
@@ -41,7 +44,15 @@ class VehiclesApi extends DriverApi {
     if (uncertain) throw const DriverFailure('Resultado incerto');
   }
 
-  int posts = 0, analyses = 0, attachments = 0;
+  int posts = 0, analyses = 0, attachments = 0, removals = 0;
+
+  @override
+  Future<void> removeVehicle(String token, String vehicleId) async {
+    removals++;
+    saved = null;
+    if (uncertainRemoval) throw const DriverFailure('Resultado incerto');
+  }
+
   @override
   Future<void> attachPdf(
     String token,
@@ -778,6 +789,60 @@ void main() {
       expect(api.attachments, 1);
       expect(find.text('CRLV anexado'), findsOneWidget);
       expect(find.text('Situação cadastral: PENDENTE'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'remover veículo exige confirmação, atualiza lista e reconcilia resposta incerta',
+    (t) async {
+      final api = VehiclesApi()
+        ..saved = Vehicle(id, 'ABC1D23', 'APROVADO', null, null);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      Future<void> scrollAndTap(Finder target) async {
+        for (
+          var i = 0;
+          i < 20 && target.hitTestable().evaluate().isEmpty;
+          i++
+        ) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      // Cancela confirmação preservando o veículo.
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      await scrollAndTap(find.text('Remover veículo'));
+      expect(
+        find.textContaining('ABC1D23 deixará de aparecer'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Cancelar'));
+      await t.pumpAndSettle();
+      expect(api.removals, 0);
+
+      // Resposta incerta reconcilia consultando a lista sem repetir DELETE.
+      api.uncertainRemoval = true;
+      await scrollAndTap(find.text('Remover veículo'));
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(api.removals, 1);
+      expect(find.text('Nenhum veículo cadastrado.'), findsOneWidget);
+      expect(find.textContaining('ABC1D23 removido'), findsOneWidget);
     },
   );
 }
