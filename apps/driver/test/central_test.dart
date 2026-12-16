@@ -159,4 +159,172 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'localização bem-sucedida, falha, expiração e permanência do botão de emergência',
+    (t) async {
+      var elapsed = 1000;
+      final now = DateTime(2026, 12, 16, 12, 0);
+      final responses = <Object>[
+        'timeout',
+        {
+          'latitude': -23.19,
+          'longitude': -45.88,
+          'approximate': false,
+          'ageMs': 25000,
+        },
+        {
+          'latitude': -23.20,
+          'longitude': -45.89,
+          'approximate': false,
+          'ageMs': 25000,
+        },
+        {'latitude': -23.21, 'longitude': -45.90, 'approximate': false},
+      ];
+      var requests = 0;
+      final messenger = t.binding.defaultBinaryMessenger;
+      simulateAndroidMap(t);
+      messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+        if (call.method == 'current') {
+          requests++;
+          return responses.removeAt(0);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+      );
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverLightAppearance,
+          home: DriverCentral(
+            profile: () {},
+            vehicles: () {},
+            logout: () {},
+            locationService: DriverLocation(
+              clock: () => now,
+              elapsedMs: () => elapsed,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      // 1) Falha: mensagem exibida, Emergência permanece acessível e sem sobreposição.
+      await t.tap(find.byTooltip('Obter localização'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Tempo esgotado ao obter localização. Tente novamente.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Emergência'), findsOneWidget);
+      expect(find.byTooltip('Obter localização'), findsOneWidget);
+      expect(find.byTooltip('Atualizar localização'), findsOneWidget);
+      final emergencyRectFail = t.getRect(find.byTooltip('Emergência'));
+      final pillRectFail = t.getRect(
+        find.text('Tempo esgotado ao obter localização. Tente novamente.'),
+      );
+      expect(emergencyRectFail.overlaps(pillRectFail), isFalse);
+
+      // 2) Sucesso: botão direito vira Recentralizar, Emergência permanece e Atualizar localização funciona.
+      await t.tap(find.byTooltip('Obter localização'));
+      await t.pumpAndSettle();
+      expect(find.text('Localização atual obtida.'), findsOneWidget);
+      expect(find.byTooltip('Recentralizar'), findsOneWidget);
+      expect(find.byTooltip('Emergência'), findsOneWidget);
+      expect(find.byTooltip('Atualizar localização'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Atualizar localização'));
+      await t.pumpAndSettle();
+      expect(requests, 3);
+      expect(find.byTooltip('Emergência'), findsOneWidget);
+
+      // 3) Expiração automática atualiza apresentação e permite nova consulta direta.
+      elapsed += 5100;
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(
+        find.text('Localização expirada. Consulte novamente.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Obter localização'), findsOneWidget);
+      expect(find.byTooltip('Recentralizar'), findsNothing);
+      expect(find.byTooltip('Emergência'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Emergência'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Área de emergência ainda indisponível'),
+        findsOneWidget,
+      );
+
+      await t.tap(find.byTooltip('Obter localização'));
+      await t.pumpAndSettle();
+      expect(requests, 4);
+      expect(find.text('Localização atual obtida.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'controles sem sobreposição e acessíveis em diferentes resoluções e escala de texto',
+    (t) async {
+      final messenger = t.binding.defaultBinaryMessenger;
+      simulateAndroidMap(t);
+      messenger.setMockMethodCallHandler(DriverLocation.channel, (call) async {
+        return {'latitude': -23.19, 'longitude': -45.88, 'approximate': false};
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(DriverLocation.channel, null),
+      );
+
+      for (final size in [
+        const Size(320, 568),
+        const Size(360, 740),
+        const Size(740, 360),
+      ]) {
+        await t.binding.setSurfaceSize(size);
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        await t.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: MaterialApp(
+              theme: driverDarkAppearance,
+              home: DriverCentral(
+                key: ValueKey(size),
+                profile: () {},
+                vehicles: () {},
+                logout: () {},
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('Obter localização'));
+        await t.pumpAndSettle();
+
+        final emergency = t.getRect(find.byTooltip('Emergência'));
+        final recenter = t.getRect(find.byTooltip('Recentralizar'));
+        final refresh = t.getRect(find.byTooltip('Atualizar localização'));
+        final dest = t.getRect(find.byTooltip('Destino'));
+        final notif = t.getRect(find.byTooltip('Notificações'));
+
+        expect(emergency.width, greaterThanOrEqualTo(48));
+        expect(emergency.height, greaterThanOrEqualTo(48));
+        expect(recenter.width, greaterThanOrEqualTo(48));
+        expect(recenter.height, greaterThanOrEqualTo(48));
+        expect(dest.width, greaterThanOrEqualTo(44));
+        expect(notif.width, greaterThanOrEqualTo(44));
+
+        expect(emergency.overlaps(recenter), isFalse);
+        expect(emergency.overlaps(refresh), isFalse);
+        expect(recenter.overlaps(refresh), isFalse);
+        expect(dest.overlaps(notif), isFalse);
+        expect(t.takeException(), isNull);
+      }
+    },
+  );
 }

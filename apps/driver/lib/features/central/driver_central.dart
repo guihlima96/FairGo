@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/driver_location.dart';
 import '../../shared/driver_mark.dart';
 import 'driver_map.dart';
 
@@ -9,8 +10,10 @@ class DriverCentral extends StatefulWidget {
     required this.profile,
     required this.vehicles,
     required this.logout,
+    this.locationService,
   });
   final VoidCallback profile, vehicles, logout;
+  final DriverLocation? locationService;
 
   @override
   State<DriverCentral> createState() => _DriverCentralState();
@@ -27,6 +30,7 @@ class _DriverCentralState extends State<DriverCentral> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final compactHeight = MediaQuery.sizeOf(context).height < 500;
     final headerBg = dark ? const Color(0xff091727) : const Color(0xfff7f9fc);
     final sheetBg = dark ? const Color(0xff152030) : Colors.white;
     final border = dark ? const Color(0xff2c3b52) : const Color(0xffdce3ee);
@@ -46,7 +50,12 @@ class _DriverCentralState extends State<DriverCentral> {
                 decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: border)),
                 ),
-                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  compactHeight ? 6 : 10,
+                  12,
+                  compactHeight ? 6 : 10,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -92,6 +101,7 @@ class _DriverCentralState extends State<DriverCentral> {
           Expanded(
             child: DriverMap(
               floatingControls: true,
+              locationService: widget.locationService,
               leftControl: Material(
                 color: dark ? const Color(0xff1c293b) : Colors.white,
                 shape: CircleBorder(side: BorderSide(color: border)),
@@ -133,7 +143,12 @@ class _DriverCentralState extends State<DriverCentral> {
                       ),
                     ],
             ),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              compactHeight ? 10 : 18,
+              20,
+              compactHeight ? 8 : 14,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,12 +178,12 @@ class _DriverCentralState extends State<DriverCentral> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: compactHeight ? 8 : 14),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: blue,
                     foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(54),
+                    minimumSize: Size.fromHeight(compactHeight ? 44 : 54),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
                     ),

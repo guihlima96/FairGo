@@ -31,45 +31,49 @@ class _DriverMapState extends State<DriverMap> {
   static const String viewType = 'br.fairgo.driver/map';
 
   MethodChannel? channel;
-  LocationFix? fix;
+  late LocationPanelController _controller;
+  LocationFix? _manualFix;
   bool loadError = false;
-  bool locating = false;
-  String locationMessage = '';
+
+  LocationFix? get fix =>
+      widget.floatingControls ? _controller.fix : _manualFix;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = _createController();
+  }
+
+  LocationPanelController _createController() {
+    final service = widget.locationService ?? const DriverLocation();
+    return LocationPanelController(
+      service: service,
+      clock: widget.clock ?? service.clock,
+      elapsedMs: widget.elapsedMs ?? service.elapsedMs,
+      autoExpire: widget.floatingControls,
+    )..addListener(_onLocationChanged);
+  }
+
+  void _onLocationChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant DriverMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.locationService != widget.locationService ||
+        oldWidget.clock != widget.clock ||
+        oldWidget.elapsedMs != widget.elapsedMs) {
+      _controller
+        ..removeListener(_onLocationChanged)
+        ..dispose();
+      _controller = _createController();
+    }
+  }
 
   Future<void> _locate() async {
-    if (locating) return;
-    setState(() => locating = true);
-    final outcome = await (widget.locationService ?? const DriverLocation())
-        .current();
+    final outcome = await _controller.locate();
     if (!mounted) return;
-    setState(() {
-      locating = false;
-      switch (outcome) {
-        case LocationFix():
-          fix = outcome;
-          locationMessage = switch (outcome.category) {
-            LocationCategory.precise => 'Localização atual obtida.',
-            LocationCategory.approximate => 'Localização aproximada obtida.',
-            LocationCategory.lowAccuracy =>
-              'Localização obtida com baixa precisão.',
-            LocationCategory.lastKnown =>
-              'Última localização conhecida obtida.',
-          };
-        case LocationFailure(:final issue):
-          locationMessage = switch (issue) {
-            LocationIssue.denied =>
-              'Permissão negada. Você pode tentar novamente.',
-            LocationIssue.blocked =>
-              'Permita a localização nas configurações do aplicativo.',
-            LocationIssue.disabled =>
-              'Ative a localização do aparelho e tente novamente.',
-            LocationIssue.timeout =>
-              'Tempo esgotado ao obter localização. Tente novamente.',
-            LocationIssue.unavailable =>
-              'Localização indisponível. Tente novamente.',
-          };
-      }
-    });
     if (outcome is LocationFix) {
       await center();
     }
@@ -78,18 +82,19 @@ class _DriverMapState extends State<DriverMap> {
   Future<void> center({bool recenter = false}) async {
     final position = fix;
     if (position == null) return;
-    final now = (widget.clock ?? DateTime.now)();
-    final elapsed = (widget.elapsedMs ?? LocationFix.defaultElapsedMs)();
+    final service = widget.locationService ?? const DriverLocation();
+    final now = (widget.clock ?? service.clock)();
+    final elapsed = (widget.elapsedMs ?? service.elapsedMs)();
     if (position.isExpired(now: now, elapsedMs: elapsed)) {
-      if (mounted) {
-        setState(() => fix = null);
-        if (recenter) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Localização expirada. Consulte novamente.'),
-            ),
-          );
-        }
+      if (widget.floatingControls) {
+        _controller.expireIfNeeded();
+      } else if (mounted) {
+        setState(() => _manualFix = null);
+      }
+      if (mounted && recenter) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(LocationPanelController.expiredMessage)),
+        );
       }
       return;
     }
@@ -152,9 +157,9 @@ class _DriverMapState extends State<DriverMap> {
 
   @override
   void dispose() {
-    if (locating) {
-      (widget.locationService ?? const DriverLocation()).cancel();
-    }
+    _controller
+      ..removeListener(_onLocationChanged)
+      ..dispose();
     channel?.setMethodCallHandler(null);
     channel = null;
     super.dispose();
@@ -167,10 +172,14 @@ class _DriverMapState extends State<DriverMap> {
         ? const Color(0xff405069)
         : const Color(0xffd0d9e6);
     final buttonFg = dark ? Colors.white : const Color(0xff081d40);
-    final now = (widget.clock ?? DateTime.now)();
-    final elapsed = (widget.elapsedMs ?? LocationFix.defaultElapsedMs)();
-    final hasFreshFix =
-        fix != null && !fix!.isExpired(now: now, elapsedMs: elapsed);
+    final hasFreshFix = _controller.hasFreshFix;
+    final locationMessage = _controller.displayMessage;
+    final locating = _controller.busy;
+    if (_controller.fix != null && !hasFreshFix) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.expireIfNeeded();
+      });
+    }
 
     return Stack(
       children: [
@@ -231,56 +240,70 @@ class _DriverMapState extends State<DriverMap> {
           ),
         if (widget.floatingControls) ...[
           if (locationMessage.isNotEmpty)
-            Positioned(
-              left: 16,
-              right: 76,
-              bottom: 16,
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Material(
-                  color: buttonBg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: buttonBorder),
-                  ),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              locationMessage,
-                              style: TextStyle(color: buttonFg, fontSize: 13),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final sideBySide = constraints.maxHeight < 140;
+                return Stack(
+                  children: [
+                    Positioned(
+                      left: sideBySide ? 76 : 16,
+                      right: sideBySide ? 76 : 16,
+                      bottom: sideBySide ? 16 : 76,
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Material(
+                          color: buttonBg,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: buttonBorder),
+                          ),
+                          elevation: 2,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      locationMessage,
+                                      style: TextStyle(
+                                        color: buttonFg,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'Atualizar localização',
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 40,
+                                    height: 40,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  icon: Icon(
+                                    Icons.refresh,
+                                    size: 18,
+                                    color: buttonFg,
+                                  ),
+                                  onPressed: locating ? null : _locate,
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        if (hasFreshFix) ...[
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'Atualizar localização',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(
-                              Icons.refresh,
-                              size: 18,
-                              color: buttonFg,
-                            ),
-                            onPressed: locating ? null : _locate,
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            )
-          else if (widget.leftControl != null)
+                  ],
+                );
+              },
+            ),
+          if (widget.leftControl != null)
             Positioned(left: 16, bottom: 16, child: widget.leftControl!),
           Positioned(
             right: 16,
@@ -329,7 +352,7 @@ class _DriverMapState extends State<DriverMap> {
               child: LocationPanel(
                 service: widget.locationService ?? const DriverLocation(),
                 onFix: (position) {
-                  setState(() => fix = position);
+                  setState(() => _manualFix = position);
                   center();
                 },
               ),
