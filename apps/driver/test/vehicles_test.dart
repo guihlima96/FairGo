@@ -22,6 +22,7 @@ class VehiclesApi extends DriverApi {
   Vehicle? saved;
   bool uncertain = false,
       uncertainRemoval = false,
+      failList = false,
       expired = false,
       offlineRefresh = false;
   DriverFailure? analyzeError, attachError;
@@ -82,7 +83,11 @@ class VehiclesApi extends DriverApi {
   }
 
   @override
-  Future<List<Vehicle>> vehicles(String token) async => [?saved];
+  Future<List<Vehicle>> vehicles(String token) async {
+    if (failList) throw const DriverFailure('Sem conexão');
+    return [?saved];
+  }
+
   @override
   Future<String> createVehicle(String token, String plate) async {
     posts++;
@@ -789,6 +794,52 @@ void main() {
       expect(api.attachments, 1);
       expect(find.text('CRLV anexado'), findsOneWidget);
       expect(find.text('Situação cadastral: PENDENTE'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'remoção confirmada permite atualizar a lista sem repetir DELETE',
+    (t) async {
+      final api = VehiclesApi()
+        ..saved = Vehicle(id, 'ABC1D23', 'APROVADO', null, null);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('Remover veículo'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remover veículo'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('recadastro desta placa'), findsOneWidget);
+      api.failList = true;
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('ABC1D23 removido'), findsOneWidget);
+      expect(find.text('Remover veículo'), findsNothing);
+
+      expect(
+        find.textContaining('Não foi possível atualizar a lista'),
+        findsOneWidget,
+      );
+      api.failList = false;
+      await t.tap(find.text('Atualizar lista'));
+      await t.pumpAndSettle();
+      expect(find.text('Nenhum veículo cadastrado.'), findsOneWidget);
+      expect(api.removals, 1);
     },
   );
 

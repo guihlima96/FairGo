@@ -50,15 +50,29 @@ class CadastroCompartilhado {
     }
 
     String estado(Alvo alvo, UUID id, boolean bloquear, UUID motorista) {
+        return consultarEstado(alvo, id, motorista, bloquear ? Acesso.ALTERACAO : Acesso.LEITURA);
+    }
+
+    private enum Acesso { LEITURA, PREPARACAO, ALTERACAO }
+
+    private String consultarEstado(Alvo alvo, UUID id, UUID motorista, Acesso acesso) {
         boolean conferirDono = motorista != null && alvo == Alvo.VEICULO;
         if (motorista != null && alvo == Alvo.MOTORISTA && !motorista.equals(id))
             throw new ResponseStatusException(NOT_FOUND);
-        var rows = db.queryForList("SELECT situacao FROM " + alvo.tabela + " WHERE id=?" + alvo.filtro
-                + (conferirDono ? " AND motorista_id=? AND desvinculado_em IS NULL" : "")
-                + (bloquear ? " FOR UPDATE" : ""),
-                String.class, conferirDono ? new Object[]{id,motorista} : new Object[]{id});
+        String desvinculado = alvo == Alvo.VEICULO ? "desvinculado_em IS NOT NULL" : "false";
+        // A decisão sobre o vínculo usa a versão da linha obtida após a espera pelo bloqueio.
+        var rows = db.queryForList("SELECT situacao, " + desvinculado + " AS desvinculado FROM "
+                + alvo.tabela + " WHERE id=?" + alvo.filtro
+                + (conferirDono ? " AND motorista_id=?" : "")
+                + (acesso == Acesso.ALTERACAO ? " FOR UPDATE" : ""),
+                conferirDono ? new Object[]{id, motorista} : new Object[]{id});
         if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
-        return rows.get(0);
+        var linha = rows.getFirst();
+        if (Boolean.TRUE.equals(linha.get("desvinculado"))) {
+            if (conferirDono) throw new ResponseStatusException(NOT_FOUND);
+            if (acesso != Acesso.LEITURA) throw new ResponseStatusException(CONFLICT);
+        }
+        return (String) linha.get("situacao");
     }
 
     void desvincularVeiculo(UUID id, UUID motorista, Principal responsavel) {
@@ -67,15 +81,10 @@ class CadastroCompartilhado {
                     "SELECT desvinculado_em FROM veiculos WHERE id=? AND motorista_id=? FOR UPDATE",
                     id, motorista);
             if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
-            verificarSemCorridaAtiva(id);
             if (rows.get(0).get("desvinculado_em") != null) return;
             db.update("UPDATE veiculos SET desvinculado_em=clock_timestamp(), desvinculado_por=? WHERE id=?",
                     responsavel.getName(), id);
         });
-    }
-
-    private void verificarSemCorridaAtiva(UUID veiculoId) {
-        // Ponto de integração reservado para impedir desvinculação durante corrida ativa (módulo futuro).
     }
 
     ResultadoCadastro criarVeiculo(UUID motorista, String valor) {
@@ -114,7 +123,7 @@ class CadastroCompartilhado {
         if ((tipo == Tipo.CRLV) != (alvo == Alvo.VEICULO)
                 || (tipo == Tipo.CNH) != (ear != null) || (tipo == Tipo.CNH && validade == null))
             throw new ResponseStatusException(BAD_REQUEST);
-        estado(alvo, id, false, motorista);
+        consultarEstado(alvo, id, motorista, Acesso.PREPARACAO);
         var documento = cofre.preparar(arquivo, id, tipo.name());
         return transacao.execute(status -> {
             String anterior = estado(alvo, id, true, motorista);

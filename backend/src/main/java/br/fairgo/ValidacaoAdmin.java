@@ -45,7 +45,6 @@ class ValidacaoAdmin {
     @Transactional
     @ResponseStatus(NO_CONTENT)
     public void dados(@PathVariable UUID id, @Valid @RequestBody Dados dados, Principal admin) {
-        exigirVinculado(Alvo.VEICULO, id);
         cadastros.dados(id, dados, admin, null);
     }
 
@@ -53,7 +52,6 @@ class ValidacaoAdmin {
     public Documento enviar(@PathVariable Alvo alvo, @PathVariable UUID id, @PathVariable Tipo tipo,
                     @RequestParam MultipartFile arquivo, @RequestParam(required=false) Boolean ear,
                     @RequestParam(required=false) LocalDate validade, Principal admin) {
-        exigirVinculado(alvo, id);
         return cadastros.enviar(alvo,id,tipo,arquivo,ear,validade,admin,null);
     }
 
@@ -62,7 +60,7 @@ class ValidacaoAdmin {
                     Boolean desvinculado) {}
 
     @GetMapping("/fila")
-    public List<ItemFila> fila() {
+    public List<ItemFila> fila(@RequestParam(defaultValue="false") boolean incluirDesvinculados) {
         return db.query("""
                 SELECT u.id, 'MOTORISTA' AS alvo, u.nome AS descricao, u.situacao, NULL::boolean AS tecnicos,
                        ARRAY(SELECT d.tipo FROM documentos_cadastro d WHERE d.motorista_id=u.id) AS tipos, r.codigo_publico,
@@ -75,6 +73,7 @@ class ValidacaoAdmin {
                        v.desvinculado_em IS NOT NULL AS desvinculado
                 FROM veiculos v LEFT JOIN dados_veiculo t ON t.veiculo_id=v.id
                 LEFT JOIN orientacao_rejeicao_atual r ON r.veiculo_id=v.id
+                WHERE v.desvinculado_em IS NULL OR ?
                 ORDER BY alvo, descricao, id
                 """, (r,n) -> {
             Alvo alvo = Alvo.valueOf(r.getString("alvo"));
@@ -90,7 +89,7 @@ class ValidacaoAdmin {
                     r.getString("situacao"),
                     ausentes.isEmpty() && !Boolean.FALSE.equals(tecnicos) && !Boolean.TRUE.equals(desvinculado),
                     enviados, ausentes, tecnicos, r.getString("codigo_publico"), desvinculado);
-        });
+        }, incluirDesvinculados);
     }
 
     @GetMapping("/pendentes")
@@ -154,7 +153,6 @@ class ValidacaoAdmin {
     public void decidir(@PathVariable Alvo alvo, @PathVariable UUID id, @Valid @RequestBody Decisao decisao,
                         Principal admin) {
         if (!cadastros.estado(alvo,id,true).equals("PENDENTE")) throw new ResponseStatusException(CONFLICT);
-        exigirVinculado(alvo, id);
         MotivoPublico.Selecao orientacao = decisao.orientacao();
         if (orientacao != null) {
             if (decisao.situacao() != Resultado.REJEITADO) throw new ResponseStatusException(BAD_REQUEST);
@@ -201,13 +199,6 @@ class ValidacaoAdmin {
             throw new ResponseStatusException(BAD_REQUEST);
         if (documentos(alvo,id).stream().noneMatch(d -> d.id().equals(orientacao.revisao())
                 && d.tipo().name().equals(orientacao.documento()))) throw new ResponseStatusException(CONFLICT);
-    }
-
-    private void exigirVinculado(Alvo alvo, UUID id) {
-        if (alvo != Alvo.VEICULO) return;
-        var rows = db.queryForList("SELECT desvinculado_em FROM veiculos WHERE id=?", id);
-        if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
-        if (rows.get(0).get("desvinculado_em") != null) throw new ResponseStatusException(CONFLICT);
     }
 
     private boolean veiculoElegivel(UUID id) {

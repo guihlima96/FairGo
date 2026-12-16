@@ -389,7 +389,9 @@ class _VehiclesState extends State<VehiclesPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Remover veículo'),
         content: Text(
-          'O veículo ${v.plate} deixará de aparecer na sua lista de veículos disponíveis. Deseja continuar?',
+          'O veículo ${v.plate} deixará de aparecer na sua lista de veículos disponíveis. '
+          'O recadastro desta placa depende de um procedimento ainda não disponível. '
+          'Deseja continuar?',
         ),
         actions: [
           TextButton(
@@ -425,12 +427,16 @@ class _VehiclesState extends State<VehiclesPage> {
       notice = 'Não foi possível confirmar a remoção. Lista atualizada.';
       return;
     }
-    final refreshed = await widget.api.vehicles(widget.token);
     if (!mounted) return;
-    items = refreshed;
-    selected = null;
-    view = _View.list;
-    notice = 'Veículo ${v.plate} removido da sua lista.';
+    final confirmation = 'Veículo ${v.plate} removido da sua lista.';
+    try {
+      await list();
+      notice = confirmation;
+    } on DriverFailure catch (error) {
+      if (error.status == 401) rethrow;
+      notice =
+          '$confirmation Não foi possível atualizar a lista. Toque em Atualizar lista.';
+    }
   }
 
   @override

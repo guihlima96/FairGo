@@ -3,6 +3,8 @@ import datetime
 import json
 import os
 import secrets
+import subprocess
+import time
 import string
 import unittest
 import urllib.error
@@ -575,6 +577,65 @@ class DocumentosDriver(unittest.TestCase):
         self.assertEqual(fotos[0]["revisaoAtual"], ultima_foto)
         enviar_arquivo("/api/driver/me/documentos/FOTO_PERFIL", outro)
 
+    def test_desvinculacao_antes_de_mutacoes_em_espera(self):
+        _, token = self.motorista()
+        dados = dict(portas=4, arCondicionado=True, anoFabricacao=datetime.date.today().year,
+                     municipio="0000002")
+        base = "/api/driver/veiculos"
+        veiculo = request(base, 201, {"placa": self.placa()}, "POST", token)["id"]
+        driver = f"{base}/{veiculo}"
+        admin = f"validacao/VEICULO/{veiculo}"
+        request(driver + "/dados", 204, dados, "PUT", token)
+        revisao = enviar_arquivo(driver + "/crlv", token)["id"]
+
+        # O bloqueio externo força o DELETE a aguardar antes das cinco mutações.
+        # Só liberamos a linha depois de observar cada espera no PostgreSQL.
+        with ThreadPoolExecutor(max_workers=6) as executor, subprocess.Popen(
+                [os.environ.get("PSQL", "psql"), "-XqAt", "-v", "ON_ERROR_STOP=1"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as trava:
+            trava.stdin.write(f"BEGIN; SELECT pg_backend_pid() FROM veiculos WHERE id='{UUID(veiculo)}' FOR UPDATE;\n")
+            trava.stdin.flush()
+            pid = int(trava.stdout.readline())
+            def aguardar_fila(total):
+                limite = time.monotonic() + 15
+                while time.monotonic() < limite:
+                    bloqueados = sql(f"""
+                        WITH RECURSIVE fila(pid) AS (
+                            SELECT {pid} UNION
+                            SELECT a.pid FROM pg_stat_activity a JOIN fila f
+                                ON f.pid = ANY(pg_blocking_pids(a.pid))
+                            WHERE a.datname=current_database()
+                        ) SELECT count(*) - 1 FROM fila
+                    """)
+                    if int(bloqueados) >= total:
+                        return
+                self.fail(f"Fila de bloqueios incompleta: {bloqueados}/{total}")
+
+            try:
+                remocao = executor.submit(request, driver, 204, method="DELETE", token=token)
+                aguardar_fila(1)
+                alterados = dict(dados, portas=5)
+                operacoes = [
+                    executor.submit(call, admin + "/dados", 409, alterados, "PUT"),
+                    executor.submit(enviar_arquivo, "/api/admin/" + admin + "/documentos/CRLV", TOKEN, status=409),
+                    executor.submit(decidir, admin, [revisao], 409),
+                    executor.submit(request, driver + "/dados", 404, alterados, "PUT", token),
+                    executor.submit(enviar_arquivo, driver + "/crlv", token, status=404),
+                ]
+                aguardar_fila(1 + len(operacoes))
+            finally:
+                trava.communicate("ROLLBACK;\n", timeout=10)
+            remocao.result()
+            for operacao in operacoes:
+                operacao.result()
+
+        consulta = call(admin, 200)
+        self.assertTrue(consulta["desvinculado"])
+        self.assertEqual(consulta["situacao"], "PENDENTE")
+        self.assertEqual(consulta["dadosVeiculo"][0]["portas"], 4)
+        self.assertEqual(consulta["documentos"][0]["id"], revisao)
+        self.assertEqual(call(admin + "/historico", 200), [])
+
     def test_desvinculacao_veicular_preserva_historico_unicidade_e_bloqueia_mutacoes(self):
         motorista, token = self.motorista()
         _, outro = self.motorista()
@@ -642,7 +703,9 @@ class DocumentosDriver(unittest.TestCase):
         call(f"validacao/VEICULO/{v_pendente}/dados", 409, dados, "PUT")
         pendentes = call("validacao/pendentes", 200)
         self.assertNotIn(v_pendente, {item["id"] for item in pendentes})
-        fila = {item["id"]: item for item in call("validacao/fila", 200)}
+        removidos = {v_aprovado, v_pendente, v_rejeitado}
+        self.assertTrue(removidos.isdisjoint(item["id"] for item in call("validacao/fila", 200)))
+        fila = {item["id"]: item for item in call("validacao/fila?incluirDesvinculados=true", 200)}
         self.assertTrue(fila[v_aprovado]["desvinculado"])
         self.assertFalse(fila[v_pendente]["prontoParaAnalise"])
 
