@@ -70,6 +70,8 @@ Prefixo: `/api/admin/validacao`. Substitua `{alvo}` por `MOTORISTA` ou `VEICULO`
 | PUT /{alvo}/{id}/documentos/{tipo} | multipart/form-data. Campo arquivo com documento legível de até 4 MiB e 8 milhões de pixels. Para CNH, enviar ear e validade (AAAA-MM-DD). Para os demais, validade quando aplicável. |
 | GET /{alvo}/{id} | Situação, dados técnicos e metadados para revisão, incluindo UUID de cada versão atual. |
 | GET /{alvo}/{id}/documentos/{revisao} | Download autenticado do JPEG ou da cópia visual em PDF para conferência. |
+| GET /{alvo}/{id}/documentos/{revisao}/paginas | Retorna `{"totalPaginas": N}` para documentos PDF em visualização integrada. |
+| GET /{alvo}/{id}/documentos/{revisao}/paginas/{pagina} | Renderização isolada da página `1..N` do PDF em `image/jpeg` (`no-store`) para exibição no visor do painel. |
 | POST /{alvo}/{id}/decisoes | JSON com situacao, motivo e, para aprovação, documentosConferidos com os UUIDs de todas as revisões obrigatórias e das facultativas conferidas. |
 | GET /{alvo}/{id}/historico | Decisões e reaberturas em ordem, com motivo, data do servidor e identidade do token. |
 

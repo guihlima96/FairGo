@@ -91,10 +91,28 @@
                 <h3>Documentos cadastrados</h3>
                 <ul id="documentos" class="lista-documentos"></ul>
                 <div id="visor" class="visor" hidden>
-                    <img id="imagem" alt="">
-                    <a id="pdf" class="link-pdf" hidden download="documento.pdf">Baixar PDF para conferência</a>
-                    <br>
-                    <button id="fechar" type="button" class="botao-secundario">Fechar documento</button>
+                    <div class="visor-barra">
+                        <span id="visorTitulo" class="visor-titulo"></span>
+                        <div id="controlesPagina" class="visor-grupo" hidden>
+                            <button id="paginaAnterior" type="button" class="botao-secundario">Anterior</button>
+                            <span id="indicadorPagina" class="visor-indicador"></span>
+                            <button id="proximaPagina" type="button" class="botao-secundario">Próxima</button>
+                        </div>
+                        <div id="controlesZoom" class="visor-grupo">
+                            <button id="zoomMenos" type="button" class="botao-secundario" aria-label="Diminuir zoom">-</button>
+                            <span id="indicadorZoom" class="visor-indicador">Ajustado</span>
+                            <button id="zoomMais" type="button" class="botao-secundario" aria-label="Aumentar zoom">+</button>
+                            <button id="zoomAjustar" type="button" class="botao-secundario">Ajustar à largura</button>
+                        </div>
+                        <div class="visor-grupo">
+                            <a id="pdf" class="link-pdf" hidden download="documento.pdf">Baixar PDF</a>
+                            <button id="fechar" type="button" class="botao-secundario">Fechar documento</button>
+                        </div>
+                    </div>
+                    <p id="visorEstado" class="visor-estado" role="status"></p>
+                    <div id="visorPalco" class="visor-palco">
+                        <img id="imagem" class="ajustado" alt="" hidden>
+                    </div>
                 </div>
             </div>
 

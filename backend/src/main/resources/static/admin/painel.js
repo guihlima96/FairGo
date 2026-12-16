@@ -3,10 +3,18 @@ const main = document.querySelector("main");
 const nomes = {MOTORISTA: "Motorista", VEICULO: "Veículo"};
 let selecionado;
 let imagemUrl;
+let pdfUrl;
 let ocupado = false;
+let saindo = false;
 let sessaoAtiva = false;
 let sessaoAtual = null;
 let geracaoSessao = 0;
+let geracaoVisor = 0;
+let controladorVisor = null;
+let documentoVisor = null;
+const niveisZoom = [50, 75, 100, 125, 150, 200];
+let zoomModoAjustado = true;
+let zoomIndice = 2;
 let controladorSessao = new AbortController();
 const canalSessao = typeof BroadcastChannel === "function" ? new BroadcastChannel("fairgo_admin_sessao") : null;
 
@@ -60,14 +68,109 @@ async function garantirContextoSessao() {
     }
 }
 
+function aplicarZoom() {
+    const img = el("imagem");
+    img.classList.remove("ajustado", "zoom-50", "zoom-75", "zoom-100", "zoom-125", "zoom-150", "zoom-200");
+    if (zoomModoAjustado) {
+        img.classList.add("ajustado");
+        el("indicadorZoom").textContent = "Ajustado";
+    } else {
+        const pct = niveisZoom[zoomIndice];
+        img.classList.add("zoom-" + pct);
+        el("indicadorZoom").textContent = pct + "%";
+    }
+    el("zoomMenos").disabled = !zoomModoAjustado && zoomIndice === 0;
+    el("zoomMais").disabled = !zoomModoAjustado && zoomIndice === niveisZoom.length - 1;
+}
 function fecharImagem() {
+    geracaoVisor++;
+    if (controladorVisor) {
+        controladorVisor.abort();
+        controladorVisor = null;
+    }
+    documentoVisor = null;
     el("visor").hidden = true;
+    el("visorTitulo").textContent = "";
+    el("visorEstado").textContent = "";
+    el("controlesPagina").hidden = true;
+    el("indicadorPagina").textContent = "";
     el("pdf").removeAttribute("href");
     el("pdf").hidden = true;
     el("imagem").hidden = true;
     el("imagem").removeAttribute("src");
     if (imagemUrl) URL.revokeObjectURL(imagemUrl);
     imagemUrl = null;
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    pdfUrl = null;
+    zoomModoAjustado = true;
+    zoomIndice = 2;
+    aplicarZoom();
+}
+function contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId) {
+    return geracaoLocal === geracaoVisor
+        && sessaoAtiva
+        && sessaoAtual?.contexto === contextoEsperado
+        && selecionado?.tipo === cadastroTipo
+        && selecionado?.id === cadastroId
+        && documentoVisor?.docId === docId;
+}
+async function exibirBlobImagem(blob, alt, geracaoLocal) {
+    const url = URL.createObjectURL(blob);
+    const img = el("imagem");
+    img.hidden = false;
+    img.src = url;
+    img.alt = alt;
+    try {
+        await img.decode();
+    } catch {
+        URL.revokeObjectURL(url);
+        throw new Error("Não foi possível abrir a imagem.");
+    }
+    if (geracaoLocal !== geracaoVisor || !sessaoAtiva) {
+        URL.revokeObjectURL(url);
+        return false;
+    }
+    if (imagemUrl) URL.revokeObjectURL(imagemUrl);
+    imagemUrl = url;
+    aplicarZoom();
+    return true;
+}
+function mensagemErroVisor(erro) {
+    if (erro?.name === "TimeoutError") return "Tempo limite esgotado ao carregar o documento. Tente novamente.";
+    return erro?.message || "Não foi possível abrir o documento.";
+}
+async function carregarPaginaPdf(pagina, geracaoLocal) {
+    if (!documentoVisor || geracaoLocal !== geracaoVisor) return;
+    const {rota, docId, tipoDoc, totalPaginas, conferirCheckbox, cadastroTipo, cadastroId, contextoEsperado} = documentoVisor;
+    el("visorEstado").textContent = "Carregando página " + pagina + " de " + totalPaginas + "…";
+    el("paginaAnterior").disabled = true;
+    el("proximaPagina").disabled = true;
+    const sinal = controladorVisor?.signal;
+    try {
+        const resp = await api(rota + "/documentos/" + docId + "/paginas/" + pagina, {signal: sinal, erroVisor: true});
+        const blob = await resp.blob();
+        if (!contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
+        if (blob.type !== "image/jpeg") throw new Error("Formato de página inesperado.");
+        const exibido = await exibirBlobImagem(blob, tipoDoc + " · página " + pagina + " de " + totalPaginas, geracaoLocal);
+        if (!exibido || !contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
+        documentoVisor.paginaAtual = pagina;
+        el("controlesPagina").hidden = false;
+        el("indicadorPagina").textContent = "Página " + pagina + " de " + totalPaginas;
+        el("paginaAnterior").disabled = pagina <= 1;
+        el("proximaPagina").disabled = pagina >= totalPaginas;
+        el("visorEstado").textContent = "";
+        conferirCheckbox.disabled = false;
+        el("aviso").textContent = "Documento aberto.";
+    } catch (erro) {
+        if (erro?.name === "AbortError" || !contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) {
+            return;
+        }
+        el("paginaAnterior").disabled = documentoVisor.paginaAtual <= 1;
+        el("proximaPagina").disabled = documentoVisor.paginaAtual >= totalPaginas;
+        const msg = mensagemErroVisor(erro);
+        el("visorEstado").textContent = msg;
+        el("aviso").textContent = msg;
+    }
 }
 function limparDetalhe() {
     fecharImagem();
@@ -112,8 +215,10 @@ async function api(caminho, opcoes = {}) {
     if (metodo !== "GET" && metodo !== "HEAD") {
         cabecalhos["X-XSRF-TOKEN"] = lerCsrf();
     }
+    const sinais = [controladorSessao.signal, AbortSignal.timeout(20000)];
+    if (opcoes.signal) sinais.push(opcoes.signal);
     const sinal = AbortSignal.any
-        ? AbortSignal.any([controladorSessao.signal, AbortSignal.timeout(20000)])
+        ? AbortSignal.any(sinais)
         : AbortSignal.timeout(20000);
     const resposta = await fetch("/api/admin/validacao/" + caminho, {
         ...opcoes, credentials: "same-origin", cache: "no-store", signal: sinal,
@@ -131,7 +236,11 @@ async function api(caminho, opcoes = {}) {
             403: "Falha de verificação CSRF. Recarregue a página.",
             404: "Cadastro ou documento indisponível. Atualize a consulta.",
             409: "Os dados ou a situação mudaram. Consulte novamente antes de registrar.",
-            422: "Confira os documentos atuais e os requisitos de elegibilidade."};
+            413: "O documento excede o limite de tamanho para exibição.",
+            422: opcoes.erroVisor ? "Documento PDF inválido ou protegido." : "Confira os documentos atuais e os requisitos de elegibilidade.",
+            400: opcoes.erroVisor ? "Formato de documento inválido para visualização." : "Solicitação inválida.",
+            503: "Processamento documental ocupado. Tente novamente em instantes.",
+            504: "Tempo excedido ao processar o documento. Tente novamente."};
         throw new Error(mensagens[resposta.status] || "Falha na solicitação. Consulte novamente.");
     }
     return resposta;
@@ -251,33 +360,52 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             && preservarConferencias.revisoes.has(doc.id));
         conferir.disabled = !preservado;
         conferir.checked = preservado;
-        linha.append(botao("Visualizar " + doc.tipo, async () => {
+        const abrirBtn = document.createElement("button");
+        abrirBtn.type = "button";
+        abrirBtn.textContent = "Visualizar " + doc.tipo;
+        abrirBtn.onclick = async () => {
             fecharImagem();
-            const arquivo = await (await api(rota + "/documentos/" + doc.id)).blob();
-            if (arquivo.type === "application/pdf") {
-                imagemUrl = URL.createObjectURL(arquivo);
-                el("pdf").href = imagemUrl;
-                el("pdf").hidden = false;
-                el("visor").hidden = false;
-                el("pdf").onclick = () => { conferir.disabled = false; };
-                el("aviso").textContent = "Baixe e confira o PDF antes de marcar o documento.";
-                return;
-            }
-            if (arquivo.type !== "image/jpeg") throw new Error("Formato de documento inesperado.");
-            imagemUrl = URL.createObjectURL(arquivo);
-            el("imagem").hidden = false;
-            el("imagem").src = imagemUrl;
-            el("imagem").alt = doc.tipo + " do cadastro selecionado";
-            try {
-                await el("imagem").decode();
-            } catch {
-                fecharImagem();
-                throw new Error("Não foi possível abrir a imagem.");
-            }
+            const geracaoLocal = geracaoVisor;
+            const contextoEsperado = sessaoAtual?.contexto;
+            controladorVisor = new AbortController();
+            documentoVisor = {
+                rota, docId: doc.id, tipoDoc: doc.tipo, ehPdf: false, paginaAtual: 1, totalPaginas: 1,
+                conferirCheckbox: conferir, cadastroTipo: tipo, cadastroId: id, contextoEsperado
+            };
             el("visor").hidden = false;
-            conferir.disabled = false;
-            el("aviso").textContent = "Documento aberto.";
-        }));
+            el("visorTitulo").textContent = doc.tipo;
+            el("visorEstado").textContent = "Carregando documento…";
+            el("aviso").textContent = "Carregando…";
+            try {
+                const arquivo = await (await api(rota + "/documentos/" + doc.id,
+                    {signal: controladorVisor.signal, erroVisor: true})).blob();
+                if (!contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
+                if (arquivo.type === "application/pdf") {
+                    documentoVisor.ehPdf = true;
+                    pdfUrl = URL.createObjectURL(arquivo);
+                    el("pdf").href = pdfUrl;
+                    el("pdf").hidden = false;
+                    const meta = await (await api(rota + "/documentos/" + doc.id + "/paginas",
+                        {signal: controladorVisor.signal, erroVisor: true})).json();
+                    if (!contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
+                    documentoVisor.totalPaginas = meta.totalPaginas;
+                    await carregarPaginaPdf(1, geracaoLocal);
+                    return;
+                }
+                if (arquivo.type !== "image/jpeg") throw new Error("Formato de documento inesperado.");
+                const exibido = await exibirBlobImagem(arquivo, doc.tipo + " do cadastro selecionado", geracaoLocal);
+                if (!exibido || !contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
+                el("visorEstado").textContent = "";
+                conferir.disabled = false;
+                el("aviso").textContent = "Documento aberto.";
+            } catch (erro) {
+                if (erro?.name === "AbortError" || !contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
+                const msg = mensagemErroVisor(erro);
+                el("visorEstado").textContent = msg;
+                el("aviso").textContent = msg;
+            }
+        };
+        linha.append(abrirBtn);
         if (pendente || (tipo === "MOTORISTA" && ["CNH", "FOTO_PERFIL"].includes(doc.tipo))) {
             const label = document.createElement("label");
             label.append(conferir, " Conferi este documento");
@@ -305,8 +433,9 @@ el("atualizarFila").onclick = () => {
     executar(async () => { limparDetalhe(); await fila(); el("aviso").textContent = "Fila atualizada."; });
 };
 el("sair").onclick = async () => {
-    if (ocupado || !sessaoAtiva) return;
-    ocupado = true;
+    if (saindo || !sessaoAtiva) return;
+    saindo = true;
+    fecharImagem();
     main.inert = true;
     el("sair").disabled = true;
     el("aviso").textContent = "Encerrando sessão…";
@@ -337,14 +466,44 @@ el("sair").onclick = async () => {
     } catch {
         el("aviso").textContent = "Falha de comunicação ao encerrar a sessão. A sessão pode continuar ativa; tente novamente.";
     } finally {
+        saindo = false;
         if (sessaoAtiva) {
             main.inert = false;
             el("sair").disabled = false;
-            ocupado = false;
         }
     }
 };
 el("fechar").onclick = fecharImagem;
+el("paginaAnterior").onclick = () => {
+    if (!documentoVisor || !documentoVisor.ehPdf || documentoVisor.paginaAtual <= 1) return;
+    carregarPaginaPdf(documentoVisor.paginaAtual - 1, geracaoVisor);
+};
+el("proximaPagina").onclick = () => {
+    if (!documentoVisor || !documentoVisor.ehPdf || documentoVisor.paginaAtual >= documentoVisor.totalPaginas) return;
+    carregarPaginaPdf(documentoVisor.paginaAtual + 1, geracaoVisor);
+};
+el("zoomMenos").onclick = () => {
+    if (zoomModoAjustado) {
+        zoomModoAjustado = false;
+        zoomIndice = 1;
+    } else if (zoomIndice > 0) {
+        zoomIndice--;
+    }
+    aplicarZoom();
+};
+el("zoomMais").onclick = () => {
+    if (zoomModoAjustado) {
+        zoomModoAjustado = false;
+        zoomIndice = 3;
+    } else if (zoomIndice < niveisZoom.length - 1) {
+        zoomIndice++;
+    }
+    aplicarZoom();
+};
+el("zoomAjustar").onclick = () => {
+    zoomModoAjustado = true;
+    aplicarZoom();
+};
 el("busca").onsubmit = e => {
     e.preventDefault();
     if (sessaoAtiva) executar(() => consultar(el("tipo").value, el("codigo").value,
