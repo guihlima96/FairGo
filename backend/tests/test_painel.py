@@ -448,6 +448,18 @@ class Painel(unittest.TestCase):
         linha_crlv.find_element(By.TAG_NAME, "button").click()
         espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 2")
 
+        # Visualização histórica do mesmo PDF após desvinculação.
+        sql(f"UPDATE veiculos SET desvinculado_em=now(), desvinculado_por='teste' WHERE id='{veiculo}'")
+        campo("atualizarFila").click()
+        espera.until(lambda _: placa in campo("desvinculados").text)
+        campo("desvinculados").find_element(By.XPATH, f".//button[contains(.,'{placa}')]").click()
+        espera.until(lambda _: "Desvinculado" in campo("situacao").text)
+        self.assertFalse(campo("decisao").is_displayed())
+        campo("documentos").find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 2")
+        campo("proximaPagina").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 2 de 2")
+
         # 6. Logout durante análise limpa visor e redireciona ao login.
         campo("sair").click()
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
