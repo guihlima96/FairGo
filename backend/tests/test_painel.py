@@ -440,6 +440,110 @@ class Painel(unittest.TestCase):
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         self._verificar_sem_erros_csp(navegador)
 
+    def test_visor_falhas_cancelamento_e_renderizacao_pendente(self):
+        self.assertTrue(os.environ["PGDATABASE"].endswith("_test"))
+        email = f"pdf-rev-{uuid.uuid4().hex[:8]}@fairgo.local"
+        senha = "SenhaPdfRev!123"
+        admin_id = criar_conta_admin("pdf-rev-" + uuid.uuid4().hex[:6], "Admin PDF Rev", email, senha)
+        self.addCleanup(remover_conta_admin, admin_id)
+        definir_sessao_admin(SessaoAdminHttp(email, senha))
+        self.addCleanup(definir_sessao_admin, None)
+
+        nome = "Motorista Rev " + uuid.uuid4().hex
+        motorista = call("usuarios", 201, {"nome": nome, "email": uuid.uuid4().hex + "@example.com",
+                                           "perfil": "MOTORISTA"}, "POST")["id"]
+        upload("validacao/MOTORISTA/" + motorista, "CNH",
+               {"ear": "true", "validade": "2099-12-31"}, image=pdf_teste(1))
+        upload("validacao/MOTORISTA/" + motorista, "RESIDENCIA", image=pdf_teste(3))
+        upload("validacao/MOTORISTA/" + motorista, "FOTO_PERFIL")
+        upload("validacao/MOTORISTA/" + motorista, "ANTECEDENTES")
+
+        placa = "REV" + str(uuid.uuid4().int % 10000).zfill(4)
+        veiculo = call("veiculos", 201, {"placa": placa, "motoristaId": motorista}, "POST")["id"]
+        upload("validacao/VEICULO/" + veiculo, "CRLV", image=pdf_teste(2))
+
+        navegador = self._criar_navegador()
+        espera = WebDriverWait(navegador, 15)
+        campo = lambda id_el: navegador.find_element(By.ID, id_el)
+
+        self._login_navegador(navegador, espera, email, senha, "Admin PDF Rev")
+        self._abrir_cadastro(navegador, espera, nome)
+
+        # 1. Falhas 503 (saturação) e 504 (timeout) na página 2 restauram controles e permitem nova tentativa.
+        linha_res = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='RESIDENCIA']]")
+        linha_res.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 3")
+
+
+
+        # Simulação determinística de 503 e 504 em pagina 2, preservando restauração dos controles e retry.
+        navegador.execute_script("""
+            const origFetch = window.fetch;
+            window.__simularErro = [503, 504];
+            window.fetch = async (url, opts) => {
+                if (typeof url === 'string' && url.endsWith('/paginas/2') && window.__simularErro.length) {
+                    const status = window.__simularErro.shift();
+                    return new Response('', {status});
+                }
+                return origFetch(url, opts);
+            };
+        """)
+        campo("proximaPagina").click()
+        espera.until(lambda _: "ocupado" in campo("visorEstado").text and campo("proximaPagina").is_enabled())
+        self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
+
+        campo("proximaPagina").click()
+        espera.until(lambda _: "Tempo excedido" in campo("visorEstado").text and campo("proximaPagina").is_enabled())
+        self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
+
+        # Nova tentativa após falha conclui normalmente.
+        campo("proximaPagina").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 2 de 3")
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+
+        # 2. Cancelamento (#fechar), troca de cadastro e logout durante renderização efetivamente pendente.
+        navegador.execute_script("""
+            const origFetch = window.fetch;
+            window.__pendentes = [];
+            window.fetch = (url, opts) => {
+                if (typeof url === 'string' && url.endsWith('/paginas/1')) {
+                    return new Promise((resolve, reject) => {
+                        if (opts?.signal) {
+                            opts.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+                        }
+                        window.__pendentes.push(() => resolve(origFetch(url, opts)));
+                    });
+                }
+                return origFetch(url, opts);
+            };
+        """)
+
+        # 2a. Cancelamento com #fechar durante renderização pendente.
+        linha_cnh = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CNH']]")
+        cb_cnh = linha_cnh.find_element(By.TAG_NAME, "input")
+        linha_cnh.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+        self.assertFalse(cb_cnh.is_enabled())
+        navegador.execute_script("while (window.__pendentes.length) window.__pendentes.shift()();")
+
+        # 2b. Troca para veículo durante renderização pendente.
+        linha_cnh.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        self._abrir_cadastro(navegador, espera, placa)
+        self.assertFalse(campo("visor").is_displayed())
+        navegador.execute_script("while (window.__pendentes.length) window.__pendentes.shift()();")
+
+        # 2c. Logout durante renderização pendente.
+        linha_crlv = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CRLV']]")
+        linha_crlv.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        campo("sair").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        self._verificar_sem_erros_csp(navegador)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

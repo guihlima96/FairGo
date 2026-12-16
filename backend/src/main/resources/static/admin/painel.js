@@ -5,6 +5,7 @@ let selecionado;
 let imagemUrl;
 let pdfUrl;
 let ocupado = false;
+let saindo = false;
 let sessaoAtiva = false;
 let sessaoAtual = null;
 let geracaoSessao = 0;
@@ -134,6 +135,10 @@ async function exibirBlobImagem(blob, alt, geracaoLocal) {
     aplicarZoom();
     return true;
 }
+function mensagemErroVisor(erro) {
+    if (erro?.name === "TimeoutError") return "Tempo limite esgotado ao carregar o documento. Tente novamente.";
+    return erro?.message || "Não foi possível abrir o documento.";
+}
 async function carregarPaginaPdf(pagina, geracaoLocal) {
     if (!documentoVisor || geracaoLocal !== geracaoVisor) return;
     const {rota, docId, tipoDoc, totalPaginas, conferirCheckbox, cadastroTipo, cadastroId, contextoEsperado} = documentoVisor;
@@ -141,20 +146,31 @@ async function carregarPaginaPdf(pagina, geracaoLocal) {
     el("paginaAnterior").disabled = true;
     el("proximaPagina").disabled = true;
     const sinal = controladorVisor?.signal;
-    const resp = await api(rota + "/documentos/" + docId + "/paginas/" + pagina, {signal: sinal});
-    const blob = await resp.blob();
-    if (!contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
-    if (blob.type !== "image/jpeg") throw new Error("Formato de página inesperado.");
-    const exibido = await exibirBlobImagem(blob, tipoDoc + " · página " + pagina + " de " + totalPaginas, geracaoLocal);
-    if (!exibido || !contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
-    documentoVisor.paginaAtual = pagina;
-    el("controlesPagina").hidden = false;
-    el("indicadorPagina").textContent = "Página " + pagina + " de " + totalPaginas;
-    el("paginaAnterior").disabled = pagina <= 1;
-    el("proximaPagina").disabled = pagina >= totalPaginas;
-    el("visorEstado").textContent = "";
-    conferirCheckbox.disabled = false;
-    el("aviso").textContent = "Documento aberto.";
+    try {
+        const resp = await api(rota + "/documentos/" + docId + "/paginas/" + pagina, {signal: sinal, erroVisor: true});
+        const blob = await resp.blob();
+        if (!contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
+        if (blob.type !== "image/jpeg") throw new Error("Formato de página inesperado.");
+        const exibido = await exibirBlobImagem(blob, tipoDoc + " · página " + pagina + " de " + totalPaginas, geracaoLocal);
+        if (!exibido || !contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) return;
+        documentoVisor.paginaAtual = pagina;
+        el("controlesPagina").hidden = false;
+        el("indicadorPagina").textContent = "Página " + pagina + " de " + totalPaginas;
+        el("paginaAnterior").disabled = pagina <= 1;
+        el("proximaPagina").disabled = pagina >= totalPaginas;
+        el("visorEstado").textContent = "";
+        conferirCheckbox.disabled = false;
+        el("aviso").textContent = "Documento aberto.";
+    } catch (erro) {
+        if (erro?.name === "AbortError" || !contextoVisorValido(geracaoLocal, contextoEsperado, cadastroTipo, cadastroId, docId)) {
+            return;
+        }
+        el("paginaAnterior").disabled = documentoVisor.paginaAtual <= 1;
+        el("proximaPagina").disabled = documentoVisor.paginaAtual >= totalPaginas;
+        const msg = mensagemErroVisor(erro);
+        el("visorEstado").textContent = msg;
+        el("aviso").textContent = msg;
+    }
 }
 function limparDetalhe() {
     fecharImagem();
@@ -220,7 +236,11 @@ async function api(caminho, opcoes = {}) {
             403: "Falha de verificação CSRF. Recarregue a página.",
             404: "Cadastro ou documento indisponível. Atualize a consulta.",
             409: "Os dados ou a situação mudaram. Consulte novamente antes de registrar.",
-            422: "Confira os documentos atuais e os requisitos de elegibilidade."};
+            413: "O documento excede o limite de tamanho para exibição.",
+            422: opcoes.erroVisor ? "Documento PDF inválido ou protegido." : "Confira os documentos atuais e os requisitos de elegibilidade.",
+            400: opcoes.erroVisor ? "Formato de documento inválido para visualização." : "Solicitação inválida.",
+            503: "Processamento documental ocupado. Tente novamente em instantes.",
+            504: "Tempo excedido ao processar o documento. Tente novamente."};
         throw new Error(mensagens[resposta.status] || "Falha na solicitação. Consulte novamente.");
     }
     return resposta;
@@ -339,7 +359,10 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             && preservarConferencias.revisoes.has(doc.id));
         conferir.disabled = !preservado;
         conferir.checked = preservado;
-        linha.append(botao("Visualizar " + doc.tipo, async () => {
+        const abrirBtn = document.createElement("button");
+        abrirBtn.type = "button";
+        abrirBtn.textContent = "Visualizar " + doc.tipo;
+        abrirBtn.onclick = async () => {
             fecharImagem();
             const geracaoLocal = geracaoVisor;
             const contextoEsperado = sessaoAtual?.contexto;
@@ -351,8 +374,10 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             el("visor").hidden = false;
             el("visorTitulo").textContent = doc.tipo;
             el("visorEstado").textContent = "Carregando documento…";
+            el("aviso").textContent = "Carregando…";
             try {
-                const arquivo = await (await api(rota + "/documentos/" + doc.id, {signal: controladorVisor.signal})).blob();
+                const arquivo = await (await api(rota + "/documentos/" + doc.id,
+                    {signal: controladorVisor.signal, erroVisor: true})).blob();
                 if (!contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
                 if (arquivo.type === "application/pdf") {
                     documentoVisor.ehPdf = true;
@@ -360,7 +385,7 @@ async function consultar(tipo, id, nome, opcoes = {}) {
                     el("pdf").href = pdfUrl;
                     el("pdf").hidden = false;
                     const meta = await (await api(rota + "/documentos/" + doc.id + "/paginas",
-                        {signal: controladorVisor.signal})).json();
+                        {signal: controladorVisor.signal, erroVisor: true})).json();
                     if (!contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
                     documentoVisor.totalPaginas = meta.totalPaginas;
                     await carregarPaginaPdf(1, geracaoLocal);
@@ -373,11 +398,13 @@ async function consultar(tipo, id, nome, opcoes = {}) {
                 conferir.disabled = false;
                 el("aviso").textContent = "Documento aberto.";
             } catch (erro) {
-                if (erro.name === "AbortError" || geracaoLocal !== geracaoVisor || !sessaoAtiva) return;
-                el("visorEstado").textContent = erro.message || "Não foi possível abrir o documento.";
-                throw erro;
+                if (erro?.name === "AbortError" || !contextoVisorValido(geracaoLocal, contextoEsperado, tipo, id, doc.id)) return;
+                const msg = mensagemErroVisor(erro);
+                el("visorEstado").textContent = msg;
+                el("aviso").textContent = msg;
             }
-        }));
+        };
+        linha.append(abrirBtn);
         if (pendente || (tipo === "MOTORISTA" && ["CNH", "FOTO_PERFIL"].includes(doc.tipo))) {
             const label = document.createElement("label");
             label.append(conferir, " Conferi este documento");
@@ -405,8 +432,9 @@ el("atualizarFila").onclick = () => {
     executar(async () => { limparDetalhe(); await fila(); el("aviso").textContent = "Fila atualizada."; });
 };
 el("sair").onclick = async () => {
-    if (ocupado || !sessaoAtiva) return;
-    ocupado = true;
+    if (saindo || !sessaoAtiva) return;
+    saindo = true;
+    fecharImagem();
     main.inert = true;
     el("sair").disabled = true;
     el("aviso").textContent = "Encerrando sessão…";
@@ -437,25 +465,21 @@ el("sair").onclick = async () => {
     } catch {
         el("aviso").textContent = "Falha de comunicação ao encerrar a sessão. A sessão pode continuar ativa; tente novamente.";
     } finally {
+        saindo = false;
         if (sessaoAtiva) {
             main.inert = false;
             el("sair").disabled = false;
-            ocupado = false;
         }
     }
 };
 el("fechar").onclick = fecharImagem;
 el("paginaAnterior").onclick = () => {
     if (!documentoVisor || !documentoVisor.ehPdf || documentoVisor.paginaAtual <= 1) return;
-    const geracaoLocal = geracaoVisor;
-    const destino = documentoVisor.paginaAtual - 1;
-    executar(() => carregarPaginaPdf(destino, geracaoLocal));
+    carregarPaginaPdf(documentoVisor.paginaAtual - 1, geracaoVisor);
 };
 el("proximaPagina").onclick = () => {
     if (!documentoVisor || !documentoVisor.ehPdf || documentoVisor.paginaAtual >= documentoVisor.totalPaginas) return;
-    const geracaoLocal = geracaoVisor;
-    const destino = documentoVisor.paginaAtual + 1;
-    executar(() => carregarPaginaPdf(destino, geracaoLocal));
+    carregarPaginaPdf(documentoVisor.paginaAtual + 1, geracaoVisor);
 };
 el("zoomMenos").onclick = () => {
     if (zoomModoAjustado) {
