@@ -20,13 +20,15 @@ class VehiclesApi extends DriverApi {
     crlvAssisted = assisted;
   }
   Vehicle? saved;
+  List<Vehicle>? fleet;
   bool uncertain = false,
       uncertainRemoval = false,
+      keepOnRemove = false,
       failList = false,
       expired = false,
       offlineRefresh = false;
-  DriverFailure? analyzeError, attachError;
-  Completer<void>? attachGate;
+  DriverFailure? analyzeError, attachError, removeError, listError;
+  Completer<void>? attachGate, removeGate;
   @override
   Future<void> attachManualCrlv(
     String token,
@@ -45,12 +47,21 @@ class VehiclesApi extends DriverApi {
     if (uncertain) throw const DriverFailure('Resultado incerto');
   }
 
-  int posts = 0, analyses = 0, attachments = 0, removals = 0;
+  int posts = 0, analyses = 0, attachments = 0, removals = 0, listCalls = 0;
 
   @override
   Future<void> removeVehicle(String token, String vehicleId) async {
     removals++;
-    saved = null;
+    if (removeGate != null) await removeGate!.future;
+    if (expired) throw const DriverFailure('Sessão encerrada.', 401);
+    if (!keepOnRemove) {
+      if (fleet != null) {
+        fleet!.removeWhere((v) => v.id == vehicleId);
+      } else {
+        saved = null;
+      }
+    }
+    if (removeError != null) throw removeError!;
     if (uncertainRemoval) throw const DriverFailure('Resultado incerto');
   }
 
@@ -84,7 +95,10 @@ class VehiclesApi extends DriverApi {
 
   @override
   Future<List<Vehicle>> vehicles(String token) async {
+    listCalls++;
+    if (listError != null) throw listError!;
     if (failList) throw const DriverFailure('Sem conexão');
+    if (fleet != null) return List.of(fleet!);
     return [?saved];
   }
 
@@ -104,6 +118,9 @@ class VehiclesApi extends DriverApi {
       throw const DriverFailure(
         'Sem conexão com o servidor. Confira a rede ou o cabo USB.',
       );
+    }
+    if (fleet != null) {
+      return fleet!.firstWhere((v) => v.id == id);
     }
     return saved!;
   }
@@ -894,6 +911,251 @@ void main() {
       expect(api.removals, 1);
       expect(find.text('Nenhum veículo cadastrado.'), findsOneWidget);
       expect(find.textContaining('ABC1D23 removido'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'REV85-06: remoção incerta reconciliada limpa CRLV manual e CRLV-e antes de abrir outro veículo',
+    (t) async {
+      const idB = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('br.fairgo.driver/pdf'),
+        (call) async {
+          if (call.method == 'personal') {
+            return {
+              'nome': 'crlv_veiculo_a.jpg',
+              'bytes': Uint8List.fromList([255, 216, 255, 217]),
+            };
+          }
+          expect(call.method, 'select');
+          return {
+            'nome': 'crlv_veiculo_a.pdf',
+            'bytes': Uint8List.fromList('%PDF-1.4\n%'.codeUnits),
+          };
+        },
+      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('br.fairgo.driver/pdf'),
+          null,
+        );
+      });
+
+      Future<void> scrollAndTap(Finder target) async {
+        for (
+          var i = 0;
+          i < 20 && target.hitTestable().evaluate().isEmpty;
+          i++
+        ) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      // Cenário 1: CRLV manual selecionado no veículo A -> DELETE incerto -> reconciliado -> veículo B limpo.
+      final apiManual = VehiclesApi()
+        ..fleet = [
+          Vehicle(id, 'ABC1234', 'APROVADO', null, null),
+          Vehicle(idB, 'XYZ9876', 'PENDENTE', null, null),
+        ]
+        ..uncertainRemoval = true;
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: apiManual,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1234'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Anexar CRLV manualmente'));
+      await t.pumpAndSettle();
+      expect(find.text('crlv_veiculo_a.jpg'), findsOneWidget);
+
+      await scrollAndTap(find.text('Remover veículo'));
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(apiManual.removals, 1);
+      expect(
+        apiManual.listCalls,
+        2,
+      ); // 1 inicial + 1 reconciliação (sem GET redundante)
+      expect(find.text('ABC1234'), findsNothing);
+      expect(find.text('XYZ9876'), findsOneWidget);
+
+      await t.tap(find.text('XYZ9876'));
+      await t.pumpAndSettle();
+      expect(find.text('crlv_veiculo_a.jpg'), findsNothing);
+      expect(find.text('Confirmar envio'), findsNothing);
+
+      // Cenário 2: CRLV-e assistido selecionado no veículo A -> DELETE incerto -> reconciliado -> veículo B limpo.
+      final apiAssisted = VehiclesApi(assisted: true)
+        ..fleet = [
+          Vehicle(id, 'ABC1234', 'APROVADO', null, null),
+          Vehicle(idB, 'XYZ9876', 'PENDENTE', null, null),
+        ]
+        ..uncertainRemoval = true;
+
+      await t.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('assisted'),
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: apiAssisted,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1234'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Selecionar CRLV-e (PDF até 4 MiB)'));
+      await t.pumpAndSettle();
+      expect(find.text('crlv_veiculo_a.pdf'), findsOneWidget);
+      expect(
+        find.textContaining('Dados extraídos para conferência'),
+        findsOneWidget,
+      );
+
+      await scrollAndTap(find.text('Remover veículo'));
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(apiAssisted.removals, 1);
+      expect(apiAssisted.listCalls, 2);
+
+      await t.tap(find.text('XYZ9876'));
+      await t.pumpAndSettle();
+      expect(find.text('crlv_veiculo_a.pdf'), findsNothing);
+      expect(
+        find.textContaining('Dados extraídos para conferência'),
+        findsNothing,
+      );
+      expect(find.text('Cancelar documento'), findsNothing);
+      expect(find.text('Confirmar anexo do CRLV-e'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'REV85-06: HTTP 500/502/503/504, falha simultânea na reconciliação e expiração 401',
+    (t) async {
+      Future<void> scrollAndTap(Finder target) async {
+        for (
+          var i = 0;
+          i < 20 && target.hitTestable().evaluate().isEmpty;
+          i++
+        ) {
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -120));
+          await t.pumpAndSettle();
+        }
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      // 1) HTTP 500, 502, 503 e 504 são tratados como incertos e reconciliados sem repetir DELETE.
+      for (final status in [500, 502, 503, 504]) {
+        final api5xx = VehiclesApi()
+          ..saved = Vehicle(id, 'ABC1D23', 'APROVADO', null, null)
+          ..removeError = DriverFailure('Servidor indisponível.', status);
+        await t.pumpWidget(
+          MaterialApp(
+            key: ValueKey('5xx-$status'),
+            theme: driverTheme,
+            home: VehiclesPage(
+              api: api5xx,
+              token: 'fixture',
+              back: () {},
+              expired: () async {},
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text('ABC1D23'));
+        await t.pumpAndSettle();
+        await scrollAndTap(find.text('Remover veículo'));
+        await t.tap(find.text('Confirmar remoção'));
+        await t.pumpAndSettle();
+        expect(api5xx.removals, 1);
+        expect(api5xx.listCalls, 2);
+        expect(find.textContaining('ABC1D23 removido'), findsOneWidget);
+      }
+
+      // 2) Falha simultânea no DELETE e na reconciliação: sem confirmação falsa e próxima tentativa faz apenas GET.
+      final apiBothFail = VehiclesApi()
+        ..saved = Vehicle(id, 'ABC1D23', 'APROVADO', null, null)
+        ..uncertainRemoval = true;
+      await t.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('both-fail'),
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: apiBothFail,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      apiBothFail.failList = true;
+      await scrollAndTap(find.text('Remover veículo'));
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(apiBothFail.removals, 1);
+      expect(apiBothFail.listCalls, 2);
+      expect(find.textContaining('ABC1D23 removido'), findsNothing);
+      expect(
+        find.textContaining(
+          'Consulte o estado atual antes de tentar novamente',
+        ),
+        findsOneWidget,
+      );
+
+      // Ao recuperar conectividade e tocar em Remover veículo, consulta apenas o GET antes de nova remoção.
+      apiBothFail.failList = false;
+      await scrollAndTap(find.text('Remover veículo'));
+      expect(apiBothFail.removals, 1); // não repetiu DELETE!
+      expect(apiBothFail.listCalls, 3);
+      expect(find.textContaining('ABC1D23 removido'), findsOneWidget);
+
+      // 3) Expiração de sessão (401) durante remoção preserva fluxo de expiração.
+      var expiredCount = 0;
+      final api401 = VehiclesApi()
+        ..saved = Vehicle(id, 'ABC1D23', 'APROVADO', null, null)
+        ..expired = true;
+      await t.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('401'),
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: api401,
+            token: 'fixture',
+            back: () {},
+            expired: () async {
+              expiredCount++;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      await scrollAndTap(find.text('Remover veículo'));
+      await t.tap(find.text('Confirmar remoção'));
+      await t.pumpAndSettle();
+      expect(expiredCount, 1);
     },
   );
 }
