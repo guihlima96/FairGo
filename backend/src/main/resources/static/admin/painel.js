@@ -339,7 +339,7 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             "CNH " + h.revisaoCnh, "Foto " + h.revisaoFoto].join(" · "));
     }
     el("titulo").textContent = cadastro.nomeMotorista || nome;
-    el("identidade").checked = tipo === "MOTORISTA" && Boolean(cadastro.identidadeConferidaVigente);
+    el("identidade").checked = false;
     el("identificacao").hidden = tipo !== "MOTORISTA";
     el("situacao").textContent = "Situação: " + cadastro.situacao + (cadastro.desvinculado ? " (Desvinculado)" : "");
     const municipiosConhecidos = {"3549904": "São José dos Campos - SP"};
@@ -350,7 +350,7 @@ async function consultar(tipo, id, nome, opcoes = {}) {
     const pendente = cadastro.situacao === "PENDENTE" && !cadastro.desvinculado;
     const conferidasAnteriores = new Set(cadastro.revisoesConferidasAnteriores || []);
     for (const doc of cadastro.documentos) {
-        const jaConferida = conferidasAnteriores.has(doc.id);
+        const jaConferida = pendente && conferidasAnteriores.has(doc.id);
         const linha = item("documentos", doc.tipo + (doc.validade ? " · Validade: " + doc.validade : "")
             + (doc.ear == null ? "" : " · EAR: " + (doc.ear ? "sim" : "não"))
             + (jaConferida ? " · Conferência anterior válida" : (pendente ? " · Nova revisão" : "")));

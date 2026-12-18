@@ -8,6 +8,9 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
 import android.media.ExifInterface;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -73,6 +76,12 @@ public final class PreviewService extends Service {
                     .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException | RuntimeException ignored) {
             // Sem metadados EXIF legíveis; mantém orientação original.
+        } finally {
+            try {
+                Os.lseek(source.getFileDescriptor(), 0, OsConstants.SEEK_SET);
+            } catch (ErrnoException ignored) {
+                // Streams não posicionáveis falharão na leitura seguinte se necessário.
+            }
         }
         var options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
