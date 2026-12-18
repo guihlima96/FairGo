@@ -77,7 +77,7 @@ class AnaliseCrlvDriver {
                     ano.numero()>Year.now(ZoneId.of("America/Sao_Paulo")).getValue()))
                 ano=new Valor(Estado.INVALIDO,null,null);
             return new Previa(r.documento(),placa,ano,false,prova(titular,bytes));
-        } catch (PdfSeguro.Ocupado e) { throw new ResponseStatusException(TOO_MANY_REQUESTS); }
+        } catch (ProcessoPdf.Ocupado e) { throw new ResponseStatusException(TOO_MANY_REQUESTS); }
           catch (java.net.SocketTimeoutException e) { throw new ResponseStatusException(GATEWAY_TIMEOUT); }
           catch (IOException e) { throw new ResponseStatusException(BAD_REQUEST); }
     }

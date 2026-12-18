@@ -2,7 +2,6 @@ package br.fairgo.documentos;
 
 import java.io.*;
 import java.util.*;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.*;
 
 /** Uso exclusivo no trabalhador PDF. Coordenadas ajustadas à direção do texto. */
@@ -15,15 +14,7 @@ public final class TextoPdf extends PDFTextStripper {
     private TextoPdf() { setSortByPosition(true); }
 
     public static List<Trecho> lerNoProcessoFilho(byte[] entrada) throws IOException {
-        FormatoDocumento.conferirEntrada(entrada);
-        try (var pdf = Loader.loadPDF(entrada)) {
-            if (pdf.isEncrypted() || pdf.getNumberOfPages() < 1 || pdf.getNumberOfPages() > 10)
-                throw new IOException();
-            for (var pagina : pdf.getPages()) {
-                var caixa = pagina.getCropBox();
-                for (float lado : new float[]{caixa.getWidth(), caixa.getHeight()})
-                    if (!Float.isFinite(lado) || lado <= 0 || lado > 14400) throw new IOException();
-            }
+        try (var pdf = ValidadorPdf.carregarValidado(entrada)) {
             var leitor = new TextoPdf();
             leitor.writeText(pdf, Writer.nullWriter());
             return leitor.trechos;
