@@ -710,6 +710,7 @@ class DocumentosDriver(unittest.TestCase):
         self.assertFalse(fila[v_pendente]["prontoParaAnalise"])
 
     def test_revalidacao_individualizada_conferencia_e_download_proprio(self):
+        sql("DELETE FROM limites_driver")
         motorista, token = self.motorista()
         _, outro = self.motorista()
         self.assertFalse(request("/api/driver/me", 200, token=token)["jaAprovado"])
@@ -779,7 +780,7 @@ class DocumentosDriver(unittest.TestCase):
         self.assertNotIn(docs_por_tipo["CNH"], detalhe_pos_cnh["revisoesConferidasAnteriores"])
 
         # Cadastro legado sem revisoes_conferidas não presume conferências individuais.
-        sql("UPDATE decisoes_cadastro SET revisoes_conferidas = NULL WHERE motorista_id = %s", (motorista,))
+        sql(f"UPDATE decisoes_cadastro SET revisoes_conferidas = NULL WHERE motorista_id = '{UUID(motorista)}'")
         detalhe_legado = call("validacao/MOTORISTA/" + motorista, 200)
         self.assertEqual(detalhe_legado["revisoesConferidasAnteriores"], [])
 
