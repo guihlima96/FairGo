@@ -194,8 +194,8 @@ class Driver(unittest.TestCase):
             status, me = api("GET", "/api/driver/me?id=" + idb, token=sessao)
             self.assertEqual((status, me["id"], me["situacao"]), (200, titular, "PENDENTE"))
             self.assertEqual(set(me), {"id", "nome", "email", "situacao", "cpf", "celular",
-                                       "nomeVerificado", "emailVerificado", "celularVerificado"})
-            self.assertFalse(any(me[k] for k in ("emailVerificado", "nomeVerificado", "celularVerificado")))
+                                       "nomeVerificado", "emailVerificado", "celularVerificado", "jaAprovado"})
+            self.assertFalse(any(me[k] for k in ("emailVerificado", "nomeVerificado", "celularVerificado", "jaAprovado")))
             self.assertNotIn("senha_hash", me)
         self.assertEqual(api("GET", "/api/driver/me")[0], 401)
         self.assertEqual(api("GET", "/api/admin/validacao/pendentes", token=token)[0], 401)
