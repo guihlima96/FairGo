@@ -638,13 +638,24 @@ class Painel(unittest.TestCase):
 
         aba_a = navegador.current_window_handle
         navegador.switch_to.new_window("tab")
-        self._login_navegador(navegador, espera, email_b, senha_b, "Admin PDF B")
+        navegador.get(URL + "/admin/index.html")
+        espera.until(lambda _: "Admin PDF Rev" in campo("adminIdentificacao").text
+                     and campo("aviso").text == "Fila atualizada.")
+        campo("sair").click()
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+        campo("email").send_keys(email_b)
+        campo("senha").send_keys(senha_b)
+        campo("entrar").click()
+        espera.until(lambda _: "/admin/index.html" in navegador.current_url
+                     and "Admin PDF B" in campo("adminIdentificacao").text)
         navegador.close()
         navegador.switch_to.window(aba_a)
-        navegador.execute_script("window.dispatchEvent(new Event('focus'));")
+        if "/admin/login.html" not in navegador.current_url:
+            navegador.execute_script("window.dispatchEvent(new Event('focus'));")
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
 
         # 2e. Encerrar a sessão administrativa (#sair) durante /paginas/1 efetivamente pendente.
+        navegador.delete_all_cookies()
         self._login_navegador(navegador, espera, email, senha, "Admin PDF Rev")
         self._abrir_cadastro(navegador, espera, placa)
         instalar_espiao_e_interceptador()
