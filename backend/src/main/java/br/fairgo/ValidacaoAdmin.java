@@ -1,7 +1,11 @@
 package br.fairgo;
 
 import br.fairgo.documentos.FormatoDocumento;
+import br.fairgo.documentos.PdfVisualizacao;
+import br.fairgo.documentos.ProcessoPdf;
 
+import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.security.*;
 import java.time.*;
 import java.util.*;
@@ -119,16 +123,62 @@ class ValidacaoAdmin {
     @GetMapping("/{alvo}/{id}/documentos/{revisao}")
     public ResponseEntity<byte[]> imagem(@PathVariable Alvo alvo, @PathVariable UUID id,
                               @PathVariable UUID revisao) throws GeneralSecurityException {
-        var rows = db.queryForList("SELECT tipo, formato, imagem_cifrada FROM documentos_cadastro WHERE "
-                + alvo.coluna + "=? AND id=?", id, revisao);
-        if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
-        var row = rows.get(0);
-        byte[] dados = cofre.abrir((byte[]) row.get("imagem_cifrada"), id, (String) row.get("tipo"), (String) row.get("formato"));
+        byte[] dados = abrirDocumento(alvo, id, revisao);
         boolean pdf = FormatoDocumento.ehPdf(dados);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .contentType(pdf ? MediaType.APPLICATION_PDF : MediaType.IMAGE_JPEG)
                 .header("Content-Disposition", pdf ? "attachment; filename=documento.pdf" : "attachment; filename=documento.jpg")
                 .body(dados);
+    }
+
+    record PaginasPdf(int totalPaginas) {}
+
+    @GetMapping("/{alvo}/{id}/documentos/{revisao}/paginas")
+    public ResponseEntity<PaginasPdf> paginasPdf(@PathVariable Alvo alvo, @PathVariable UUID id,
+                                                 @PathVariable UUID revisao) throws GeneralSecurityException {
+        byte[] dados = abrirDocumento(alvo, id, revisao);
+        if (!FormatoDocumento.ehPdf(dados)) throw new ResponseStatusException(BAD_REQUEST, "Documento não é PDF");
+        try {
+            int total = PdfVisualizacao.contarPaginas(dados);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PaginasPdf(total));
+        } catch (ProcessoPdf.Ocupado e) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Processamento ocupado");
+        } catch (SocketTimeoutException e) {
+            throw new ResponseStatusException(GATEWAY_TIMEOUT, "Tempo excedido ao processar documento");
+        } catch (IOException e) {
+            throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "PDF inválido ou protegido");
+        }
+    }
+
+    @GetMapping("/{alvo}/{id}/documentos/{revisao}/paginas/{pagina}")
+    public ResponseEntity<byte[]> paginaPdf(@PathVariable Alvo alvo, @PathVariable UUID id,
+                                            @PathVariable UUID revisao, @PathVariable int pagina)
+            throws GeneralSecurityException {
+        if (pagina < 1 || pagina > 10) throw new ResponseStatusException(BAD_REQUEST, "Página inválida");
+        byte[] dados = abrirDocumento(alvo, id, revisao);
+        if (!FormatoDocumento.ehPdf(dados)) throw new ResponseStatusException(BAD_REQUEST, "Documento não é PDF");
+        try {
+            byte[] jpeg = PdfVisualizacao.renderizarPagina(dados, pagina);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .contentType(MediaType.IMAGE_JPEG)
+                    .body(jpeg);
+        } catch (ProcessoPdf.Ocupado e) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Processamento ocupado");
+        } catch (SocketTimeoutException e) {
+            throw new ResponseStatusException(GATEWAY_TIMEOUT, "Tempo excedido ao processar página");
+        } catch (ProcessoPdf.SaidaExcedida e) {
+            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Página acima do limite");
+        } catch (IOException | IllegalArgumentException e) {
+            throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "Página ou PDF inválido");
+        }
+    }
+
+    private byte[] abrirDocumento(Alvo alvo, UUID id, UUID revisao) throws GeneralSecurityException {
+        var rows = db.queryForList("SELECT tipo, formato, imagem_cifrada FROM documentos_cadastro WHERE "
+                + alvo.coluna + "=? AND id=?", id, revisao);
+        if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
+        var row = rows.get(0);
+        return cofre.abrir((byte[]) row.get("imagem_cifrada"), id, (String) row.get("tipo"), (String) row.get("formato"));
     }
 
     @PostMapping("/{alvo}/{id}/decisoes")

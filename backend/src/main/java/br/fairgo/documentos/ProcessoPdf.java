@@ -10,22 +10,33 @@ public abstract class ProcessoPdf {
     private static final int LIMITE = FormatoDocumento.LIMITE_BYTES;
     private static final Semaphore VAGAS = new Semaphore(2);
     protected static byte[] processar(byte[] dados, Class<?> trabalhador) throws IOException {
+        return processar(dados, trabalhador, new String[0]);
+    }
+
+    protected static byte[] processar(byte[] dados, Class<?> trabalhador, String... args) throws IOException {
         FormatoDocumento.conferirEntrada(dados);
         if (!VAGAS.tryAcquire()) throw new Ocupado();
         try {
-            return executar(dados, trabalhador);
+            return executar(dados, trabalhador, args);
         } finally {
             VAGAS.release();
         }
     }
 
-    private static byte[] executar(byte[] dados, Class<?> trabalhador) throws IOException {
+    private static byte[] executar(byte[] dados, Class<?> trabalhador, String... args) throws IOException {
         String classe = trabalhador.getName();
         boolean jar = ProcessoPdf.class.getResource("ProcessoPdf.class").toString().contains("BOOT-INF/");
-        var pb = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Xmx160m", "-XX:MaxDirectMemorySize=16m", "-Djava.awt.headless=true",
-                "-Dloader.main=" + classe, "-cp", System.getProperty("java.class.path"),
-                jar ? "org.springframework.boot.loader.launch.PropertiesLauncher" : classe);
+        var comando = new ArrayList<String>();
+        comando.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        comando.add("-Xmx160m");
+        comando.add("-XX:MaxDirectMemorySize=16m");
+        comando.add("-Djava.awt.headless=true");
+        comando.add("-Dloader.main=" + classe);
+        comando.add("-cp");
+        comando.add(System.getProperty("java.class.path"));
+        comando.add(jar ? "org.springframework.boot.loader.launch.PropertiesLauncher" : classe);
+        Collections.addAll(comando, args);
+        var pb = new ProcessBuilder(comando);
         pb.redirectError(ProcessBuilder.Redirect.DISCARD);
         pb.environment().keySet().removeIf(k -> !Set.of("SYSTEMROOT","WINDIR","TMP","TEMP","LANG").contains(k.toUpperCase(Locale.ROOT)));
         Process processo = pb.start();

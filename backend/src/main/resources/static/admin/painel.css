@@ -453,33 +453,111 @@ ul.lista-documentos li button:hover:not(:disabled) {
 
 .visor {
     margin-top: 1rem;
-    padding: 1rem;
+    padding: 0.9rem;
     border-radius: var(--fg-radius-sm);
     background: var(--fg-bg);
     border: 1px solid var(--fg-accent);
     text-align: center;
 }
 
+.visor-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--fg-border);
+}
+
+.visor-titulo {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--fg-text);
+}
+
+.visor-grupo {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.visor-grupo[hidden] {
+    display: none;
+}
+
+.visor-grupo button {
+    min-height: 2.15rem;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.84rem;
+}
+
+.visor-indicador {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--fg-text-muted);
+    padding: 0 0.25rem;
+}
+
+.visor-estado {
+    margin: 0 0 0.65rem;
+    font-size: 0.88rem;
+    color: var(--fg-accent);
+}
+
+.visor-estado:empty {
+    display: none;
+}
+
+.visor-palco {
+    max-height: 70vh;
+    overflow: auto;
+    border-radius: 8px;
+    background: #0b1322;
+    padding: 0.5rem;
+}
+
 .visor img {
     display: block;
-    margin: 0 auto 0.85rem;
+    margin: 0 auto;
+    border-radius: 6px;
+}
+
+.visor img.ajustado {
     max-width: 100%;
     max-height: 65vh;
+    width: auto;
+    height: auto;
     object-fit: contain;
-    border-radius: 8px;
 }
+
+.visor img:not(.ajustado) {
+    max-width: none;
+    max-height: none;
+    height: auto;
+}
+
+.visor img.zoom-50 { width: 50%; }
+.visor img.zoom-75 { width: 75%; }
+.visor img.zoom-100 { width: 100%; }
+.visor img.zoom-125 { width: 125%; }
+.visor img.zoom-150 { width: 150%; }
+.visor img.zoom-200 { width: 200%; }
 
 .link-pdf {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 2.5rem;
-    padding: 0.5rem 1rem;
-    margin-bottom: 0.75rem;
+    min-height: 2.15rem;
+    padding: 0.35rem 0.75rem;
     border-radius: var(--fg-radius-sm);
-    background: var(--fg-primary);
+    background: transparent;
+    border: 1px solid var(--fg-border-strong);
     color: var(--fg-text);
     text-decoration: none;
+    font-size: 0.84rem;
     font-weight: 600;
 }
 
@@ -488,7 +566,8 @@ ul.lista-documentos li button:hover:not(:disabled) {
 }
 
 .link-pdf:hover {
-    background: var(--fg-primary-hover);
+    background: rgba(185, 198, 218, 0.1);
+    border-color: var(--fg-outline);
 }
 
 fieldset {
