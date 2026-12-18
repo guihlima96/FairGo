@@ -53,6 +53,14 @@ class SessionApi extends DriverApi {
       _send((t) => session.api.saveVehicle(t, id, data));
 
   @override
+  Future<Uint8List?> downloadPersonalDocument(String token, String type) =>
+      _send((t) => session.api.downloadPersonalDocument(t, type));
+
+  @override
+  Future<Uint8List?> downloadVehicleCrlv(String token, String id) =>
+      _send((t) => session.api.downloadVehicleCrlv(t, id));
+
+  @override
   Future<void> removeVehicle(String token, String id) =>
       _send((t) => session.api.removeVehicle(t, id));
 

@@ -36,8 +36,8 @@ class DocumentsPage extends StatefulWidget {
 class _DocumentsPageState extends State<DocumentsPage> {
   Map<String, dynamic>? status;
   String? editing, message, filename;
-  Uint8List? bytes;
-  bool busy = false, ear = false;
+  Uint8List? bytes, existingBytes;
+  bool busy = false, ear = false, loadingExisting = false;
   DateTime? validity;
 
   @override
@@ -50,6 +50,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
     editing = null;
     filename = null;
     bytes = null;
+    existingBytes = null;
+    loadingExisting = false;
     validity = null;
     ear = false;
   }
@@ -76,6 +78,33 @@ class _DocumentsPageState extends State<DocumentsPage> {
           : 'Não foi possível obter o arquivo.';
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> loadExisting(String type) async {
+    final token = widget.token;
+    setState(() {
+      existingBytes = null;
+      loadingExisting = true;
+    });
+    try {
+      final downloaded = await widget.api.downloadPersonalDocument(token, type);
+      if (!mounted || widget.token != token || editing != type) return;
+      setState(() {
+        existingBytes = downloaded;
+        loadingExisting = false;
+      });
+    } on DriverFailure catch (e) {
+      if (!mounted || widget.token != token || editing != type) return;
+      if (e.status == 401) {
+        widget.expired();
+      } else {
+        setState(() => loadingExisting = false);
+      }
+    } catch (_) {
+      if (mounted && widget.token == token && editing == type) {
+        setState(() => loadingExisting = false);
+      }
     }
   }
 
@@ -210,7 +239,19 @@ class _DocumentsPageState extends State<DocumentsPage> {
                             }),
                             title: Text(labels[item['tipo']]!),
                             subtitle: Text(
-                              '${item['obrigatorio'] == true ? 'Obrigatório' : 'Facultativo'} · ${item['revisaoAtual'] == null ? 'Ausente' : 'Enviado'}',
+                              [
+                                item['obrigatorio'] == true
+                                    ? 'Obrigatório'
+                                    : 'Facultativo',
+                                item['revisaoAtual'] == null
+                                    ? 'Ausente'
+                                    : 'Enviado',
+                                if (item['tipo'] == 'CNH' &&
+                                    item['ear'] == true)
+                                  'EAR',
+                                if (item['validade'] is String)
+                                  'Validade: ${item['validade']}',
+                              ].join(' · '),
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -244,10 +285,24 @@ class _DocumentsPageState extends State<DocumentsPage> {
                             ),
                             onTap: busy
                                 ? null
-                                : () => setState(() {
-                                    editing = item['tipo'];
-                                    message = null;
-                                  }),
+                                : () {
+                                    final tipo = item['tipo'] as String;
+                                    final rawValidade = item['validade'];
+                                    setState(() {
+                                      editing = tipo;
+                                      message = null;
+                                      bytes = null;
+                                      filename = null;
+                                      existingBytes = null;
+                                      ear = item['ear'] == true;
+                                      validity = rawValidade is String
+                                          ? DateTime.tryParse(rawValidade)
+                                          : null;
+                                    });
+                                    if (item['revisaoAtual'] != null) {
+                                      loadExisting(tipo);
+                                    }
+                                  },
                           ),
                         ),
                       ),
@@ -270,7 +325,20 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   '${photo || editing == 'TOXICOLOGICO' ? 'JPEG' : 'JPEG ou PDF'} · até 4 MiB',
                 ),
                 if (bytes != null)
-                  DocumentPreview(bytes: bytes!, initiallyOpen: photo),
+                  DocumentPreview(bytes: bytes!, initiallyOpen: photo)
+                else if (loadingExisting)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: LinearProgressIndicator(),
+                  )
+                else if (existingBytes != null) ...[
+                  Text(
+                    photo
+                        ? 'Foto de perfil atual cadastrada:'
+                        : 'Documento atual cadastrado:',
+                  ),
+                  DocumentPreview(bytes: existingBytes!, initiallyOpen: photo),
+                ],
                 if (filename != null) Text(filename!),
                 OutlinedButton(
                   onPressed: busy ? null : select,

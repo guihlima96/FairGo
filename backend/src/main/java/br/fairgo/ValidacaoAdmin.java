@@ -124,10 +124,47 @@ class ValidacaoAdmin {
                 detalhe.put("desvinculadoPor", vinculo.get("desvinculado_por"));
             }
         }
-        detalhe.putAll(Map.of("situacao",situacao, "documentos",documentos(alvo,id),
+        var docs = documentos(alvo, id);
+        detalhe.put("revisoesConferidasAnteriores", revisoesConferidasAnteriores(alvo, id, docs));
+        if (alvo == Alvo.MOTORISTA) {
+            detalhe.put("identidadeConferidaVigente", identidadeConferidaVigente(id));
+        }
+        detalhe.putAll(Map.of("situacao",situacao, "documentos",docs,
                 "dadosVeiculo", alvo == Alvo.VEICULO ? db.queryForList(
                 "SELECT portas, ar_condicionado, ano_fabricacao, municipio FROM dados_veiculo WHERE veiculo_id=?",id) : List.of()));
         return detalhe;
+    }
+
+    private List<UUID> revisoesConferidasAnteriores(Alvo alvo, UUID id, List<Documento> docs) {
+        if (docs.isEmpty()) return List.of();
+        var rows = db.queryForList("SELECT revisoes_conferidas FROM decisoes_cadastro WHERE " + alvo.coluna
+                + "=? AND situacao='APROVADO' ORDER BY sequencia DESC LIMIT 1", id);
+        if (rows.isEmpty()) return List.of();
+        Object raw = rows.getFirst().get("revisoes_conferidas");
+        if (!(raw instanceof java.sql.Array sqlArray)) return List.of();
+        try {
+            Object array = sqlArray.getArray();
+            if (!(array instanceof Object[] items)) return List.of();
+            var aprovadas = new HashSet<UUID>();
+            for (Object item : items) {
+                if (item instanceof UUID uuid) aprovadas.add(uuid);
+            }
+            return docs.stream().map(Documento::id).filter(aprovadas::contains).toList();
+        } catch (java.sql.SQLException e) {
+            return List.of();
+        }
+    }
+
+    private boolean identidadeConferidaVigente(UUID motorista) {
+        var rows = db.queryForList("""
+                SELECT c.resultado
+                FROM conferencias_identidade c
+                JOIN identidade_motorista_atual i ON i.id=c.motorista_id
+                WHERE c.motorista_id=? AND c.versao_nome=i.versao_nome
+                  AND c.revisao_cnh=i.revisao_cnh AND c.revisao_foto=i.revisao_foto
+                ORDER BY c.sequencia DESC LIMIT 1
+                """, motorista);
+        return !rows.isEmpty() && "CONFERE".equals(rows.getFirst().get("resultado"));
     }
 
     private List<Documento> documentos(Alvo alvo, UUID id) {

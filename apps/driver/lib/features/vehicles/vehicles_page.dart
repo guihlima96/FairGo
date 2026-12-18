@@ -82,11 +82,15 @@ class _VehiclesState extends State<VehiclesPage> {
 
   SelectedDocument? manual;
   Uint8List? pdf;
+  Uint8List? existingCrlv;
+  bool loadingCrlv = false;
   String? filename;
   Map<String, dynamic>? preview;
 
   void discard() {
     manual = null;
+    existingCrlv = null;
+    loadingCrlv = false;
     if (view == _View.create && plate.text == preview?['placa']?['texto']) {
       plate.clear();
     }
@@ -317,6 +321,40 @@ class _VehiclesState extends State<VehiclesPage> {
     air = v.data?.air;
     city.text = v.data?.city ?? '';
     view = _View.detail;
+    if (v.crlv != null) {
+      _loadExistingCrlv(v.id);
+    }
+  }
+
+  Future<void> _loadExistingCrlv(String vehicleId) async {
+    final token = widget.token;
+    setState(() {
+      existingCrlv = null;
+      loadingCrlv = true;
+    });
+    try {
+      final downloaded = await widget.api.downloadVehicleCrlv(token, vehicleId);
+      if (!mounted || widget.token != token || selected?.id != vehicleId) {
+        return;
+      }
+      setState(() {
+        existingCrlv = downloaded;
+        loadingCrlv = false;
+      });
+    } on DriverFailure catch (e) {
+      if (!mounted || widget.token != token || selected?.id != vehicleId) {
+        return;
+      }
+      if (e.status == 401) {
+        await widget.expired();
+      } else {
+        setState(() => loadingCrlv = false);
+      }
+    } catch (_) {
+      if (mounted && widget.token == token && selected?.id == vehicleId) {
+        setState(() => loadingCrlv = false);
+      }
+    }
   }
 
   Future<void> create() async {
@@ -587,6 +625,15 @@ class _VehiclesState extends State<VehiclesPage> {
                                   ? 'CRLV ainda não anexado'
                                   : 'CRLV anexado',
                             ),
+                            if (pdf == null && manual == null) ...[
+                              if (loadingCrlv)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: LinearProgressIndicator(),
+                                )
+                              else if (existingCrlv != null)
+                                DocumentPreview(bytes: existingCrlv!),
+                            ],
                             if (pdf == null && manual == null)
                               TextButton.icon(
                                 onPressed: busy || hasUnsavedChanges

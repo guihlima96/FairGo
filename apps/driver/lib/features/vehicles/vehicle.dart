@@ -15,6 +15,15 @@ class VehicleData {
     j['arCondicionado'] as bool,
     j['municipio'] as String,
   );
+  static const Map<String, String> knownMunicipalities = {
+    '3549904': 'São José dos Campos - SP',
+  };
+
+  static String municipalityLabel(String ibge) {
+    final name = knownMunicipalities[ibge];
+    return name == null ? 'IBGE $ibge' : '$name ($ibge)';
+  }
+
   static String? validate(
     String year,
     String doors,

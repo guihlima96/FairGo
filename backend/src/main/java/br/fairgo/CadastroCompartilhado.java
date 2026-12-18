@@ -1,5 +1,6 @@
 package br.fairgo;
 
+import java.security.GeneralSecurityException;
 import java.security.Principal;
 import java.time.*;
 import java.util.*;
@@ -111,6 +112,17 @@ class CadastroCompartilhado {
                 municipio=excluded.municipio
                 """, id, dados.portas(), dados.arCondicionado(), dados.anoFabricacao(), dados.municipio());
         reabrir(Alvo.VEICULO, id, anterior, responsavel);
+    }
+
+    byte[] abrirProprio(Alvo alvo, UUID id, Tipo tipo, UUID motorista) throws GeneralSecurityException {
+        if ((tipo == Tipo.CRLV) != (alvo == Alvo.VEICULO)) throw new ResponseStatusException(BAD_REQUEST);
+        consultarEstado(alvo, id, motorista, Acesso.PREPARACAO);
+        var rows = db.queryForList(
+                "SELECT formato, imagem_cifrada FROM documentos_cadastro WHERE " + alvo.coluna + "=? AND tipo=?",
+                id, tipo.name());
+        if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
+        var row = rows.getFirst();
+        return cofre.abrir((byte[]) row.get("imagem_cifrada"), id, tipo.name(), (String) row.get("formato"));
     }
 
     Documento enviar(Alvo alvo, UUID id, Tipo tipo, MultipartFile arquivo, Boolean ear,

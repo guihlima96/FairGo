@@ -339,16 +339,21 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             "CNH " + h.revisaoCnh, "Foto " + h.revisaoFoto].join(" · "));
     }
     el("titulo").textContent = cadastro.nomeMotorista || nome;
-    el("identidade").checked = false;
+    el("identidade").checked = tipo === "MOTORISTA" && Boolean(cadastro.identidadeConferidaVigente);
     el("identificacao").hidden = tipo !== "MOTORISTA";
     el("situacao").textContent = "Situação: " + cadastro.situacao + (cadastro.desvinculado ? " (Desvinculado)" : "");
+    const municipiosConhecidos = {"3549904": "São José dos Campos - SP"};
     const v = cadastro.dadosVeiculo[0];
+    const municipioTexto = v ? (municipiosConhecidos[v.municipio] ? municipiosConhecidos[v.municipio] + " (" + v.municipio + ")" : "IBGE " + v.municipio) : "";
     el("dados").textContent = v ? v.portas + " portas · Ar-condicionado: " + (v.ar_condicionado ? "sim" : "não")
-        + " · Fabricação: " + v.ano_fabricacao + " · Município (IBGE): " + v.municipio : "";
+        + " · Fabricação: " + v.ano_fabricacao + " · Município: " + municipioTexto : "";
     const pendente = cadastro.situacao === "PENDENTE" && !cadastro.desvinculado;
+    const conferidasAnteriores = new Set(cadastro.revisoesConferidasAnteriores || []);
     for (const doc of cadastro.documentos) {
+        const jaConferida = conferidasAnteriores.has(doc.id);
         const linha = item("documentos", doc.tipo + (doc.validade ? " · Validade: " + doc.validade : "")
-            + (doc.ear == null ? "" : " · EAR: " + (doc.ear ? "sim" : "não")));
+            + (doc.ear == null ? "" : " · EAR: " + (doc.ear ? "sim" : "não"))
+            + (jaConferida ? " · Conferência anterior válida" : (pendente ? " · Nova revisão" : "")));
         const conferir = document.createElement("input");
         conferir.type = "checkbox";
         conferir.value = doc.id;
@@ -358,8 +363,8 @@ async function consultar(tipo, id, nome, opcoes = {}) {
             && preservarConferencias.tipo === tipo
             && preservarConferencias.id === id
             && preservarConferencias.revisoes.has(doc.id));
-        conferir.disabled = !preservado;
-        conferir.checked = preservado;
+        conferir.disabled = !(jaConferida || preservado);
+        conferir.checked = jaConferida || preservado;
         const abrirBtn = document.createElement("button");
         abrirBtn.type = "button";
         abrirBtn.textContent = "Visualizar " + doc.tipo;

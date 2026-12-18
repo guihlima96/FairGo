@@ -7,10 +7,21 @@ import 'package:fairgo_driver/core/api_config.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/features/documents/documents_page.dart';
+import 'package:fairgo_driver/shared/document_preview.dart';
 
 class DocumentApi extends DriverApi {
   DocumentApi() : super(DriverApiConfig.parse('', development: true));
   int uploads = 0;
+  Uint8List? existingPhoto;
+  bool cnhEar = false;
+  String? cnhValidity;
+
+  @override
+  Future<Uint8List?> downloadPersonalDocument(String token, String type) async {
+    if (type == 'FOTO_PERFIL') return existingPhoto;
+    return null;
+  }
+
   @override
   Future<Map<String, dynamic>> personalStatus(String token) async => {
     'analise': {
@@ -23,7 +34,16 @@ class DocumentApi extends DriverApi {
         {
           'tipo': type,
           'obrigatorio': type != 'TOXICOLOGICO',
-          'revisaoAtual': type == 'ANTECEDENTES' ? 'sintetica' : null,
+          'revisaoAtual':
+              type == 'ANTECEDENTES' ||
+                  (type == 'FOTO_PERFIL' && existingPhoto != null) ||
+                  (type == 'CNH' && cnhValidity != null)
+              ? 'sintetica'
+              : null,
+          if (type == 'CNH' && cnhValidity != null) ...{
+            'ear': cnhEar,
+            'validade': cnhValidity,
+          },
         },
     ],
   };
@@ -145,4 +165,44 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'recupera EAR e validade da CNH e exibe foto de perfil cadastrada',
+    (t) async {
+      final api = DocumentApi()
+        ..cnhEar = true
+        ..cnhValidity = '2030-05-15'
+        ..existingPhoto = Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]);
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverTheme,
+          home: DocumentsPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.textContaining('EAR · Validade: 2030-05-15'), findsOneWidget);
+      await t.tap(find.text('CNH definitiva com EAR'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
+      expect(find.text('15/05/2030'), findsOneWidget);
+
+      await t.tap(find.text('Cancelar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Foto de perfil'));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Foto de perfil atual cadastrada:'), findsOneWidget);
+      expect(find.byType(DocumentPreview), findsOneWidget);
+    },
+  );
 }

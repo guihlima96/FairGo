@@ -71,3 +71,7 @@ DOC-001.1 — Antes de integrar a extração, homologar amostras autorizadas rep
 - PR #68, Boas-vindas: 13/13 cenários físicos aprovados pelo responsável no Galaxy S10e (Android API 29), sem ressalvas.
 - ARQ-FLT-001.1: homologar no mesmo aparelho as transições entre Central, Minha conta, Documentos e Veículos, a retomada, a expiração e o logout.
 - Produto: avaliar a possibilidade de remover um veículo da lista do motorista. Regras de titularidade, histórico e apresentação dependem de definição futura.
+
+## Homologação física 18/12/2026 (`DOC-002.7`)
+
+- **Resolvido em código e testes automatizados (pendente de nova homologação física no Galaxy S10e):** revalidação documental individualizada no Admin, preservação de conferências válidas, invalidação de conferência de identidade em troca de CNH/foto, manutenção de acesso à central cartográfica durante regularização (`jaAprovado`), recuperação de EAR/validade na CNH, visualização de foto de perfil e CRLV existentes, correção de orientação EXIF em JPEG, exibição de nome do município conhecido, correção de texto de Ganhos e remoção do truncamento do hint de login.

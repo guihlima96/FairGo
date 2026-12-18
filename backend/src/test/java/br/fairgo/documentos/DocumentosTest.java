@@ -145,6 +145,30 @@ class DocumentosTest {
         assertTrue(FormatoDocumento.ehPdf(PdfSeguro.converter(valido)));
     }
 
+    @Test
+    void jpegComExifRotacionado90GrausECorrigidoAoRegravar() throws Exception {
+        byte[] original = jpeg(40, 20);
+        // Injeta segmento APP1 EXIF little-endian com tag 0x0112 (Orientation) = 6 (90° CW).
+        byte[] app1 = new byte[] {
+            (byte) 0xFF, (byte) 0xE1, 0x00, 0x22,
+            'E', 'x', 'i', 'f', 0x00, 0x00,
+            'I', 'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+            0x01, 0x00,
+            0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        };
+        byte[] comExif = new byte[original.length + app1.length];
+        System.arraycopy(original, 0, comExif, 0, 2);
+        System.arraycopy(app1, 0, comExif, 2, app1.length);
+        System.arraycopy(original, 2, comExif, 2 + app1.length, original.length - 2);
+
+        byte[] corrigido = JpegSeguro.regravar(comExif);
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(corrigido));
+        assertNotNull(img);
+        assertEquals(20, img.getWidth());
+        assertEquals(40, img.getHeight());
+    }
+
     private static byte[] pdfComTamanho(float largura, float altura) throws IOException {
         try (var documento = new PDDocument(); var saida = new ByteArrayOutputStream()) {
             documento.addPage(new PDPage(new PDRectangle(largura, altura)));

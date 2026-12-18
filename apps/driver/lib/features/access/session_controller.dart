@@ -43,6 +43,7 @@ class SessionController extends ChangeNotifier {
   bool verified = false;
   bool phoneVerified = false;
   DriverApproval? approval;
+  bool previouslyApproved = false;
   bool needsRefresh = false;
   bool refreshAwaitingRecovery = false;
   int _profileRequest = 0;
@@ -56,6 +57,7 @@ class SessionController extends ChangeNotifier {
   Future<void> _serialQueue = Future.value();
 
   bool get approved => approval == DriverApproval.approved;
+  bool get canAccessCentral => approved || previouslyApproved;
   bool get isRefreshing => _refreshInFlight != null;
 
   bool active(int version) => !disposed && version == generation;
@@ -186,6 +188,7 @@ class SessionController extends ChangeNotifier {
     name = null;
     grant = null;
     approval = null;
+    previouslyApproved = false;
     if (message != null) notice = message;
     onSessionCleared?.call();
     _notify();
@@ -447,11 +450,19 @@ class SessionController extends ChangeNotifier {
     Future<void> fetchWith(Grant activeGrant) async {
       final profile = await api.perfil(activeGrant.token);
       if (!isCurrent()) return;
-      final changed = approved != (profile.approval == DriverApproval.approved);
+      final nextPreviouslyApproved =
+          profile.approval == DriverApproval.approved ||
+          api.lastPreviouslyApproved;
+      final nextCanAccessCentral =
+          profile.approval == DriverApproval.approved ||
+          previouslyApproved ||
+          nextPreviouslyApproved;
+      final changed = canAccessCentral != nextCanAccessCentral;
       name = profile.nome;
       verified = profile.emailVerificado;
       phoneVerified = profile.celularVerificado;
       approval = profile.approval;
+      previouslyApproved = previouslyApproved || nextPreviouslyApproved;
       needsRefresh = false;
       onProfileLoaded?.call(initial, changed);
       _notify();
@@ -610,6 +621,7 @@ class SessionController extends ChangeNotifier {
     grant = null;
     name = null;
     approval = null;
+    previouslyApproved = false;
     needsRefresh = false;
     refreshAwaitingRecovery = false;
     _backoffStep = 0;

@@ -709,6 +709,80 @@ class DocumentosDriver(unittest.TestCase):
         self.assertTrue(fila[v_aprovado]["desvinculado"])
         self.assertFalse(fila[v_pendente]["prontoParaAnalise"])
 
+    def test_revalidacao_individualizada_conferencia_e_download_proprio(self):
+        motorista, token = self.motorista()
+        _, outro = self.motorista()
+        self.assertFalse(request("/api/driver/me", 200, token=token)["jaAprovado"])
+
+        revisoes = self.documentos_obrigatorios(token)
+        docs_por_tipo = {
+            d["tipo"]: d["revisaoAtual"]
+            for d in request("/api/driver/me/situacao", 200, token=token)["motorista"]["documentos"]
+            if d["revisaoAtual"]
+        }
+        call(
+            f"validacao/MOTORISTA/{motorista}/conferencias-identidade",
+            201,
+            {
+                "versaoNome": 1,
+                "revisaoCnh": docs_por_tipo["CNH"],
+                "revisaoFoto": docs_por_tipo["FOTO_PERFIL"],
+                "resultado": "CONFERE",
+            },
+            "POST",
+        )
+        decidir("validacao/MOTORISTA/" + motorista, revisoes, 201)
+        self.assertTrue(request("/api/driver/me", 200, token=token)["jaAprovado"])
+
+        # Titular baixa própria foto de perfil e CRLV; outro motorista recebe 404.
+        request("/api/driver/me/documentos/FOTO_PERFIL", 200, token=token)
+        veiculo = request("/api/driver/veiculos", 201, {"placa": self.placa()}, "POST", token)["id"]
+        enviar_arquivo(f"/api/driver/veiculos/{veiculo}/crlv", token)
+        request(f"/api/driver/veiculos/{veiculo}/crlv", 200, token=token)
+        request(f"/api/driver/veiculos/{veiculo}/crlv", 404, token=outro)
+        request(f"/api/driver/veiculos/{veiculo}", 204, method="DELETE", token=token)
+        request(f"/api/driver/veiculos/{veiculo}/crlv", 404, token=token)
+
+        # Substitui apenas RESIDENCIA: CNH, FOTO_PERFIL, ANTECEDENTES e identidade permanecem válidos;
+        # RESIDENCIA passa a exigir nova conferência; jaAprovado segue true com situacao PENDENTE.
+        nova_residencia = enviar_arquivo("/api/driver/me/documentos/RESIDENCIA", token)["id"]
+        conta = request("/api/driver/me", 200, token=token)
+        self.assertEqual(conta["situacao"], "PENDENTE")
+        self.assertTrue(conta["jaAprovado"])
+
+        detalhe = call("validacao/MOTORISTA/" + motorista, 200)
+        preservadas = set(detalhe["revisoesConferidasAnteriores"])
+        self.assertEqual(
+            preservadas,
+            {docs_por_tipo["CNH"], docs_por_tipo["FOTO_PERFIL"], docs_por_tipo["ANTECEDENTES"]},
+        )
+        self.assertNotIn(nova_residencia, preservadas)
+        self.assertTrue(detalhe["identidadeConferidaVigente"])
+
+        # Tentar aprovar com a revisão antiga de RESIDENCIA falha (422).
+        call(
+            f"validacao/MOTORISTA/{motorista}/decisoes",
+            422,
+            {
+                "situacao": "APROVADO",
+                "motivo": "Revisão antiga",
+                "identidadeConferida": True,
+                "documentosConferidos": revisoes,
+            },
+            "POST",
+        )
+
+        # Substituir CNH invalida a conferência de identidade vigente.
+        enviar_arquivo("/api/driver/me/documentos/CNH", token, {"ear": "true", "validade": "2099-01-01"})
+        detalhe_pos_cnh = call("validacao/MOTORISTA/" + motorista, 200)
+        self.assertFalse(detalhe_pos_cnh["identidadeConferidaVigente"])
+        self.assertNotIn(docs_por_tipo["CNH"], detalhe_pos_cnh["revisoesConferidasAnteriores"])
+
+        # Cadastro legado sem revisoes_conferidas não presume conferências individuais.
+        sql("UPDATE decisoes_cadastro SET revisoes_conferidas = NULL WHERE motorista_id = %s", (motorista,))
+        detalhe_legado = call("validacao/MOTORISTA/" + motorista, 200)
+        self.assertEqual(detalhe_legado["revisoesConferidasAnteriores"], [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
