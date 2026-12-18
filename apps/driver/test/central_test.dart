@@ -90,7 +90,7 @@ void main() {
           find.text('Ficar online'),
           'Disponibilidade online ainda indisponível',
         ),
-        (find.text('Ganhos'), 'Ganhos ainda indisponível'),
+        (find.text('Ganhos'), 'Ganhos ainda indisponíveis'),
         (find.byTooltip('Destino'), 'Definição de destino ainda indisponível'),
         (find.byTooltip('Notificações'), 'Notificações ainda indisponíveis'),
         (find.byTooltip('Emergência'), 'Área de emergência ainda indisponível'),
@@ -325,6 +325,36 @@ void main() {
         expect(dest.overlaps(notif), isFalse);
         expect(t.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'central em regularização exibe pendência e mantém disponibilidade online bloqueada',
+    (t) async {
+      simulateAndroidMap(t);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverLightAppearance,
+          home: DriverCentral(
+            profile: () {},
+            vehicles: () {},
+            logout: () {},
+            regularizing: true,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Você está offline · Regularização pendente'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Documentação em análise'), findsOneWidget);
+      await t.tap(find.text('Ficar online'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Regularize seus documentos para habilitar'),
+        findsOneWidget,
+      );
     },
   );
 }

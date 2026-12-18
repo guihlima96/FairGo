@@ -5,6 +5,7 @@ import 'package:fairgo_driver/core/theme.dart';
 import 'package:fairgo_driver/core/driver_api.dart';
 import 'package:fairgo_driver/features/vehicles/vehicle.dart';
 import 'package:fairgo_driver/features/vehicles/vehicles_page.dart';
+import 'package:fairgo_driver/shared/document_preview.dart';
 import 'package:fairgo_driver/shared/input_mask.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,13 @@ class VehiclesApi extends DriverApi {
       offlineRefresh = false;
   DriverFailure? analyzeError, attachError, removeError, listError;
   Completer<void>? attachGate, removeGate;
+  Uint8List? existingCrlv;
+
+  @override
+  Future<Uint8List?> downloadVehicleCrlv(
+    String token,
+    String vehicleId,
+  ) async => existingCrlv;
   @override
   Future<void> attachManualCrlv(
     String token,
@@ -1156,6 +1164,41 @@ void main() {
       await t.tap(find.text('Confirmar remoção'));
       await t.pumpAndSettle();
       expect(expiredCount, 1);
+    },
+  );
+
+  testWidgets(
+    'exibe pré-visualização do CRLV existente e nome do município conhecido',
+    (t) async {
+      final api = VehiclesApi()
+        ..saved = Vehicle(
+          id,
+          'ABC1D23',
+          'APROVADO',
+          const VehicleData(2021, 4, true, '3549904'),
+          'revisao-crlv',
+        )
+        ..existingCrlv = Uint8List.fromList([255, 216, 255, 217]);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: driverTheme,
+          home: VehiclesPage(
+            api: api,
+            token: 'fixture',
+            back: () {},
+            expired: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Município: São José dos Campos - SP (3549904)'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('ABC1D23'));
+      await t.pumpAndSettle();
+      expect(find.text('CRLV anexado'), findsOneWidget);
+      expect(find.byType(DocumentPreview), findsOneWidget);
     },
   );
 }

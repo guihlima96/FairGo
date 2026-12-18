@@ -52,7 +52,7 @@ class _DriverSessionState extends State<DriverSession>
       clock: widget.clock,
       onProfileLoaded: (initial, changed) {
         if (initial || changed) {
-          destination = controller.approved
+          destination = controller.canAccessCentral
               ? _Destination.central
               : _Destination.account;
         }
@@ -126,7 +126,7 @@ class _DriverSessionState extends State<DriverSession>
       );
     }
     if (currentGrant != null &&
-        controller.approved &&
+        controller.canAccessCentral &&
         destination == _Destination.central) {
       return Theme(
         data: driverAppearance(context),
@@ -135,6 +135,7 @@ class _DriverSessionState extends State<DriverSession>
           vehicles: () =>
               setState(() => destination = _Destination.vehiclesFromCentral),
           logout: controller.logout,
+          regularizing: !controller.approved,
         ),
       );
     }
@@ -177,7 +178,7 @@ class _DriverSessionState extends State<DriverSession>
           : PopScope(
               canPop:
                   !controller.busy &&
-                  !controller.approved &&
+                  !controller.canAccessCentral &&
                   !controller.needsRefresh,
               onPopInvokedWithResult: (popped, _) {
                 if (!popped && controller.needsRefresh && !controller.busy) {
@@ -186,7 +187,9 @@ class _DriverSessionState extends State<DriverSession>
                       () => controller.updateProfile(currentGrant),
                     ),
                   );
-                } else if (!popped && controller.approved && !controller.busy) {
+                } else if (!popped &&
+                    controller.canAccessCentral &&
+                    !controller.busy) {
                   setState(() => destination = _Destination.central);
                 }
               },
@@ -210,7 +213,7 @@ class _DriverSessionState extends State<DriverSession>
                         () => controller.updateProfile(currentGrant),
                       ),
                     );
-                  } else if (controller.approved) {
+                  } else if (controller.canAccessCentral) {
                     setState(() => destination = _Destination.central);
                   } else {
                     Navigator.pop(context);

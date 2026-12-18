@@ -1,12 +1,17 @@
 package br.fairgo;
 
+import java.security.GeneralSecurityException;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.*;
+import br.fairgo.documentos.FormatoDocumento;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.web.bind.annotation.*;
@@ -98,6 +103,27 @@ class CadastroVeiculoDriver {
         uploads.reservar(motorista);
         return cadastros.enviar(Alvo.VEICULO, id, Tipo.CRLV, arquivo, null, validade,
                 () -> "driver:" + motorista, motorista);
+    }
+
+    @GetMapping("/me/documentos/{tipo}")
+    public ResponseEntity<byte[]> consultarDocumento(@PathVariable Tipo tipo, Principal sessao)
+            throws GeneralSecurityException {
+        UUID motorista = UUID.fromString(sessao.getName());
+        return respostaDocumento(cadastros.abrirProprio(Alvo.MOTORISTA, motorista, tipo, motorista));
+    }
+
+    @GetMapping("/veiculos/{id}/crlv")
+    public ResponseEntity<byte[]> consultarCrlv(@PathVariable UUID id, Principal sessao)
+            throws GeneralSecurityException {
+        UUID motorista = UUID.fromString(sessao.getName());
+        return respostaDocumento(cadastros.abrirProprio(Alvo.VEICULO, id, Tipo.CRLV, motorista));
+    }
+
+    private ResponseEntity<byte[]> respostaDocumento(byte[] dados) {
+        boolean pdf = FormatoDocumento.ehPdf(dados);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(pdf ? MediaType.APPLICATION_PDF : MediaType.IMAGE_JPEG)
+                .body(dados);
     }
 
     @ExceptionHandler(DuplicateKeyException.class)

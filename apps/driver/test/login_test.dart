@@ -447,6 +447,16 @@ void main() {
     t.widget<DocumentsPage>(find.byType(DocumentsPage)).back();
     await t.pumpAndSettle();
     expect(find.byType(AccountPage), findsOneWidget);
+    // Motorista anteriormente aprovado mantém acesso à central cartográfica durante regularização.
+    t.widget<AccountPage>(find.byType(AccountPage)).back();
+    await t.pumpAndSettle();
+    expect(find.byType(DriverCentral), findsOneWidget);
+    expect(
+      find.text('Você está offline · Regularização pendente'),
+      findsOneWidget,
+    );
+    t.widget<DriverCentral>(find.byType(DriverCentral)).profile();
+    await t.pumpAndSettle();
     t.widget<AccountPage>(find.byType(AccountPage)).documents();
     await t.pump();
     t.widget<DocumentsPage>(find.byType(DocumentsPage)).expired();

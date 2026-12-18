@@ -5,7 +5,12 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
+import android.media.ExifInterface;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -65,9 +70,22 @@ public final class PreviewService extends Service {
 
     private static int jpeg(ParcelFileDescriptor source, int index, OutputStream target) throws IOException {
         if (index != 0) throw new IOException();
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        try {
+            orientation = new ExifInterface(source.getFileDescriptor())
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException ignored) {
+            // Sem metadados EXIF legíveis; mantém orientação original.
+        } finally {
+            try {
+                Os.lseek(source.getFileDescriptor(), 0, OsConstants.SEEK_SET);
+            } catch (ErrnoException ignored) {
+                // Streams não posicionáveis falharão na leitura seguinte se necessário.
+            }
+        }
         var options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
-        BitmapFactory.decodeFileDescriptor(source.getFileDescriptor(),null,options);
+        BitmapFactory.decodeFileDescriptor(source.getFileDescriptor(), null, options);
         if (!"image/jpeg".equals(options.outMimeType) || options.outWidth <= 0 || options.outHeight <= 0)
             throw new IOException();
         long side = Math.max(options.outWidth, options.outHeight);
@@ -75,10 +93,33 @@ public final class PreviewService extends Service {
         while ((side + options.inSampleSize - 1) / options.inSampleSize > EDGE)
             options.inSampleSize *= 2;
         options.inJustDecodeBounds = false;
-        Bitmap bitmap = BitmapFactory.decodeFileDescriptor(source.getFileDescriptor(),null,options);
+        Bitmap bitmap = BitmapFactory.decodeFileDescriptor(source.getFileDescriptor(), null, options);
         if (bitmap == null) throw new IOException();
-        try { encode(bitmap, target); } finally { bitmap.recycle(); }
+        Bitmap oriented = applyExifOrientation(bitmap, orientation);
+        if (oriented != bitmap) bitmap.recycle();
+        try { encode(oriented, target); } finally { oriented.recycle(); }
         return 1;
+    }
+
+    private static Bitmap applyExifOrientation(Bitmap bitmap, int orientation) {
+        var matrix = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f);
+            case ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f);
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f);
+            case ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f);
+                matrix.postScale(-1f, 1f);
+            }
+            case ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f);
+            case ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f);
+                matrix.postScale(-1f, 1f);
+            }
+            case ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f);
+            default -> { return bitmap; }
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
     }
 
     private static void encode(Bitmap bitmap, OutputStream target) throws IOException {

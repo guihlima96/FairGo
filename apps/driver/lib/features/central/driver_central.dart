@@ -11,9 +11,11 @@ class DriverCentral extends StatefulWidget {
     required this.vehicles,
     required this.logout,
     this.locationService,
+    this.regularizing = false,
   });
   final VoidCallback profile, vehicles, logout;
   final DriverLocation? locationService;
+  final bool regularizing;
 
   @override
   State<DriverCentral> createState() => _DriverCentralState();
@@ -168,7 +170,9 @@ class _DriverCentralState extends State<DriverCentral> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Você está offline',
+                        widget.regularizing
+                            ? 'Você está offline · Regularização pendente'
+                            : 'Você está offline',
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: ink,
                           fontWeight: FontWeight.w700,
@@ -178,6 +182,13 @@ class _DriverCentralState extends State<DriverCentral> {
                     ),
                   ],
                 ),
+                if (widget.regularizing) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Documentação em análise. Corridas e disponibilidade online seguem bloqueadas até a aprovação.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ],
                 SizedBox(height: compactHeight ? 8 : 14),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
@@ -193,7 +204,9 @@ class _DriverCentralState extends State<DriverCentral> {
                     ),
                   ),
                   onPressed: () => _announceUnavailable(
-                    'Disponibilidade online ainda indisponível nesta etapa.',
+                    widget.regularizing
+                        ? 'Regularize seus documentos para habilitar disponibilidade online.'
+                        : 'Disponibilidade online ainda indisponível nesta etapa.',
                   ),
                   icon: const Icon(Icons.directions_car_filled_outlined),
                   label: const Text('Ficar online'),
@@ -238,7 +251,7 @@ class _DriverCentralState extends State<DriverCentral> {
                       activeColor: blue,
                       inactiveColor: muted,
                       onTap: () => _announceUnavailable(
-                        'Ganhos ainda indisponível nesta etapa.',
+                        'Ganhos ainda indisponíveis nesta etapa.',
                       ),
                     ),
                     _NavTab(

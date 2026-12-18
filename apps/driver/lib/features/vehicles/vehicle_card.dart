@@ -50,7 +50,10 @@ class VehicleCard extends StatelessWidget {
                       ? 'Cadastro incompleto: informe os dados técnicos.'
                       : '${data.year} · ${data.doors} portas · ${data.air ? "Com" : "Sem"} ar-condicionado',
                 ),
-                if (data != null) Text('Município (IBGE): ${data.city}'),
+                if (data != null)
+                  Text(
+                    'Município: ${VehicleData.municipalityLabel(data.city)}',
+                  ),
                 Text(
                   vehicle.crlv == null
                       ? 'CRLV ainda não anexado'

@@ -103,6 +103,7 @@ class DriverApi {
   final Duration timeout, documentTimeout;
   final DriverApiConfig config;
   bool crlvAssisted = false;
+  bool lastPreviouslyApproved = false;
 
   Future<Map<String, dynamic>> _request(
     String method,
@@ -135,6 +136,7 @@ class DriverApi {
     String? revision,
     int? expected,
     bool readJson = false,
+    bool readBytes = false,
     String? token,
     String? refreshToken,
     Map<String, String>? headers,
@@ -191,6 +193,16 @@ class DriverApi {
       if (assisted != null) crlvAssisted = assisted == 'true';
       if (expected != null) {
         if (response.statusCode == expected) {
+          if (readBytes) {
+            final chunks = await response.toList();
+            final total = chunks.fold<int>(0, (sum, c) => sum + c.length);
+            if (total > 4 * 1024 * 1024) throw const FormatException();
+            final builder = BytesBuilder(copy: false);
+            for (final chunk in chunks) {
+              builder.add(chunk);
+            }
+            return builder.takeBytes();
+          }
           if (!readJson) return <String, dynamic>{};
           final value = jsonDecode(await utf8.decoder.bind(response).join());
           if (value is List && path == "veiculos" && method == "GET") {
@@ -443,6 +455,38 @@ class DriverApi {
     );
   }
 
+  Future<Uint8List?> downloadPersonalDocument(String token, String type) async {
+    try {
+      final result = await _exchange(
+        'GET',
+        'me/documentos/$type',
+        token: token,
+        expected: 200,
+        readBytes: true,
+      );
+      return result is Uint8List ? result : null;
+    } on DriverFailure catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Uint8List?> downloadVehicleCrlv(String token, String id) async {
+    try {
+      final result = await _exchange(
+        'GET',
+        'veiculos/${Vehicle.checkedId(id)}/crlv',
+        token: token,
+        expected: 200,
+        readBytes: true,
+      );
+      return result is Uint8List ? result : null;
+    } on DriverFailure catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
   Future<void> removeVehicle(String token, String id) async {
     await _request(
       'DELETE',
@@ -511,6 +555,8 @@ class DriverApi {
         data['celularVerificado'] is! bool) {
       throw const DriverFailure('Perfil indisponível.');
     }
+    lastPreviouslyApproved =
+        data['jaAprovado'] == true || data['situacao'] == 'APROVADO';
     return (
       nome: data['nome'] as String,
       approval: switch (data['situacao']) {

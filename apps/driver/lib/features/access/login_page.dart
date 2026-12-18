@@ -65,7 +65,8 @@ class _LoginPageState extends State<LoginPage> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: const InputDecoration(
-                  hintText: 'Digite seu número de cadastro ou e-mail',
+                  hintText: 'Cadastro ou e-mail',
+                  hintMaxLines: 2,
                 ),
               ),
               const SizedBox(height: 20),
