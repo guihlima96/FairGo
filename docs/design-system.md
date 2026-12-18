@@ -88,3 +88,16 @@ Lista, cadastro de placa e detalhe acompanham o tema do sistema e reutilizam o c
 A tela inicial acompanha a aparência do sistema. A marca vertical usa o mesmo símbolo em fita e wordmark dos cabeçalhos horizontais. O conteúdo fica centralizado e permite rolagem em telas menores ou com fonte ampliada. Entrar e Criar conta mantêm as rotas existentes. O responsável homologou a PR #68 no Galaxy S10e (Android API 29), com 13/13 cenários aprovados, sem ressalvas.
 
 Referências aprovadas: [diurna](https://chatgpt.com/library?file_id=libfile_66c46a2c3e648191a76da51e0df7b5bc&account_id=personal) e [noturna](https://chatgpt.com/library?file_id=libfile_657c3dcea2d881919c18fcdb215e09e1&account_id=personal).
+
+## UI-004.4 · Central cartográfica — estado Offline
+
+A central do motorista aprovado acompanha os temas diurno e noturno (`driverLightAppearance` e `driverDarkAppearance`) e reutiliza o cabeçalho `LoginBrand`. A barra superior reúne marca, `Destino` e `Notificações`; o corpo principal exibe o `DriverMap` em `MapLibre Native` (Hybrid Composition) com botões flutuantes de `Emergência` e `Obter localização` / `Recentralizar`; o painel inferior apresenta `Você está offline` e o botão `Ficar online`; e a barra de navegação inferior reúne `Mapa`, `Ganhos` e `Conta`.
+
+Funcionalidades ainda não implementadas no backend (`Ficar online`, `Ganhos`, `Destino`, `Notificações` e `Emergência`) mantêm o estado `Offline` e exibem aviso explícito de indisponibilidade, sem simular ganhos, demanda, notificações ou solicitações de corrida. `HOM-007.1` permanece registrada como investigação independente.
+
+**Homologação física no Galaxy S10e (Android 10 / API 29):**
+1. Alternar modo claro e escuro no Android e comparar cabeçalho, painel inferior, barra de navegação e controles flutuantes com as referências aprovadas (sem simular demanda/ganhos).
+2. Testar retrato, paisagem e fonte ampliada verificando ausência de cortes ou overflow.
+3. Obter localização precisa e aproximada, validar recentralização, arraste/pinça sobre o mapa e mensagens de erro/expiração sem desmontar a superfície.
+4. Tocar em `Ficar online`, `Ganhos`, `Destino`, `Notificações` e `Emergência` confirmando preservação do estado `Offline` e mensagens de indisponibilidade.
+5. Navegar para `Conta` → `Meus documentos` / `Meus veículos` → retorno ao mapa, testar segundo plano/retomada e `Sair`.

@@ -191,8 +191,8 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       if (status == 503) {
-        expect(find.text('Offline'), findsOneWidget);
-        await t.tap(find.byTooltip('Perfil'));
+        expect(find.text('Você está offline'), findsOneWidget);
+        await t.tap(find.text('Conta'));
         await t.pumpAndSettle();
       }
       expect(find.text('Retomada'), findsOneWidget);

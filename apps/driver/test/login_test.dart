@@ -262,13 +262,15 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('Offline'), findsOneWidget);
-    await t.tap(find.byTooltip('Perfil'));
+    expect(find.text('Você está offline'), findsOneWidget);
+    await t.tap(find.text('Conta'));
     await t.pumpAndSettle();
     expect(find.text('Minha conta'), findsOneWidget);
     await t.tap(find.byTooltip('Voltar'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Sair'));
+    await t.tap(find.text('Conta'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sair'));
     await t.pumpAndSettle();
     expect(store.value, isNull);
   });
@@ -308,7 +310,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Perfil'));
+    await t.tap(find.text('Conta'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Meus documentos'));
     await t.tap(find.text('Meus documentos'));
