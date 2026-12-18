@@ -446,6 +446,10 @@ class Painel(unittest.TestCase):
         senha = "SenhaPdfRev!123"
         admin_id = criar_conta_admin("pdf-rev-" + uuid.uuid4().hex[:6], "Admin PDF Rev", email, senha)
         self.addCleanup(remover_conta_admin, admin_id)
+        email_b = f"pdf-rev-b-{uuid.uuid4().hex[:8]}@fairgo.local"
+        senha_b = "SenhaPdfRevB!123"
+        admin_b_id = criar_conta_admin("pdf-rev-b-" + uuid.uuid4().hex[:6], "Admin PDF B", email_b, senha_b)
+        self.addCleanup(remover_conta_admin, admin_b_id)
         definir_sessao_admin(SessaoAdminHttp(email, senha))
         self.addCleanup(definir_sessao_admin, None)
 
@@ -466,28 +470,91 @@ class Painel(unittest.TestCase):
         espera = WebDriverWait(navegador, 15)
         campo = lambda id_el: navegador.find_element(By.ID, id_el)
 
+        def instalar_espiao_e_interceptador():
+            navegador.execute_script("""
+                if (!window.__blobsEspiao) {
+                    const origCreate = URL.createObjectURL.bind(URL);
+                    const origRevoke = URL.revokeObjectURL.bind(URL);
+                    window.__blobsEspiao = { criadas: [], revogadas: [] };
+                    URL.createObjectURL = (obj) => {
+                        const url = origCreate(obj);
+                        window.__blobsEspiao.criadas.push(url);
+                        return url;
+                    };
+                    URL.revokeObjectURL = (url) => {
+                        window.__blobsEspiao.revogadas.push(url);
+                        return origRevoke(url);
+                    };
+                }
+                if (!window.__origFetch) {
+                    window.__origFetch = window.fetch.bind(window);
+                }
+                window.__simularErro = [];
+                window.__pausarAlvo = null;
+                window.__ignorarAbort = false;
+                window.__pendentes = [];
+                window.fetch = (url, opts) => {
+                    if (typeof url === 'string' && url.endsWith('/paginas/2') && window.__simularErro.length) {
+                        const status = window.__simularErro.shift();
+                        return Promise.resolve(new Response('', {status}));
+                    }
+                    if (typeof url === 'string' && window.__pausarAlvo && url.includes(window.__pausarAlvo)) {
+                        window.__pausarAlvo = null;
+                        const ignorarAbort = window.__ignorarAbort;
+                        window.__ignorarAbort = false;
+                        const registro = { url, abortado: false, concluido: false, resolverTardiamente: null };
+                        window.__pendentes.push(registro);
+                        return new Promise((resolve, reject) => {
+                            if (opts?.signal) {
+                                opts.signal.addEventListener('abort', () => {
+                                    registro.abortado = true;
+                                    if (!ignorarAbort) {
+                                        registro.concluido = true;
+                                        reject(new DOMException('Aborted', 'AbortError'));
+                                    }
+                                });
+                            }
+                            registro.resolverTardiamente = () => {
+                                window.__origFetch(url, { credentials: opts?.credentials, headers: opts?.headers })
+                                    .then((resp) => {
+                                        registro.concluido = true;
+                                        resolve(resp);
+                                    }, (err) => {
+                                        registro.concluido = true;
+                                        reject(err);
+                                    });
+                            };
+                        });
+                    }
+                    return window.__origFetch(url, opts);
+                };
+            """)
+
+        def aguardar_pendente(trecho_url):
+            espera.until(lambda _: navegador.execute_script(
+                "return (window.__pendentes || []).some(p => p.url.includes(arguments[0]) && !p.concluido);",
+                trecho_url,
+            ))
+
+        def assert_blobs_revogados():
+            stats = navegador.execute_script("return window.__blobsEspiao;")
+            self.assertEqual(len(stats["criadas"]), len(stats["revogadas"]))
+
+        def assert_sem_imagem_residual():
+            src = campo("imagem").get_attribute("src")
+            self.assertTrue(not src)
+            self.assertFalse(campo("imagem").is_displayed())
+
         self._login_navegador(navegador, espera, email, senha, "Admin PDF Rev")
         self._abrir_cadastro(navegador, espera, nome)
+        instalar_espiao_e_interceptador()
 
         # 1. Falhas 503 (saturação) e 504 (timeout) na página 2 restauram controles e permitem nova tentativa.
         linha_res = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='RESIDENCIA']]")
         linha_res.find_element(By.TAG_NAME, "button").click()
         espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 3")
 
-
-
-        # Simulação determinística de 503 e 504 em pagina 2, preservando restauração dos controles e retry.
-        navegador.execute_script("""
-            const origFetch = window.fetch;
-            window.__simularErro = [503, 504];
-            window.fetch = async (url, opts) => {
-                if (typeof url === 'string' && url.endsWith('/paginas/2') && window.__simularErro.length) {
-                    const status = window.__simularErro.shift();
-                    return new Response('', {status});
-                }
-                return origFetch(url, opts);
-            };
-        """)
+        navegador.execute_script("window.__simularErro = [503, 504];")
         campo("proximaPagina").click()
         espera.until(lambda _: "ocupado" in campo("visorEstado").text and campo("proximaPagina").is_enabled())
         self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
@@ -496,50 +563,99 @@ class Painel(unittest.TestCase):
         espera.until(lambda _: "Tempo excedido" in campo("visorEstado").text and campo("proximaPagina").is_enabled())
         self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
 
-        # Nova tentativa após falha conclui normalmente.
         campo("proximaPagina").click()
         espera.until(lambda _: campo("indicadorPagina").text == "Página 2 de 3")
         campo("fechar").click()
         espera.until(lambda _: not campo("visor").is_displayed())
+        assert_sem_imagem_residual()
+        assert_blobs_revogados()
 
-        # 2. Cancelamento (#fechar), troca de cadastro e logout durante renderização efetivamente pendente.
-        navegador.execute_script("""
-            const origFetch = window.fetch;
-            window.__pendentes = [];
-            window.fetch = (url, opts) => {
-                if (typeof url === 'string' && url.endsWith('/paginas/1')) {
-                    return new Promise((resolve, reject) => {
-                        if (opts?.signal) {
-                            opts.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-                        }
-                        window.__pendentes.push(() => resolve(origFetch(url, opts)));
-                    });
-                }
-                return origFetch(url, opts);
-            };
-        """)
-
-        # 2a. Cancelamento com #fechar durante renderização pendente.
+        # 2a. Fechar o visualizador durante /paginas/1 efetivamente pendente (transporte ignorando abort).
         linha_cnh = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CNH']]")
         cb_cnh = linha_cnh.find_element(By.TAG_NAME, "input")
+        rev_cnh = cb_cnh.get_attribute("data-revisao")
+        navegador.execute_script("window.__pausarAlvo = arguments[0] + '/paginas/1'; window.__ignorarAbort = true;", rev_cnh)
         linha_cnh.find_element(By.TAG_NAME, "button").click()
-        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        aguardar_pendente(rev_cnh + "/paginas/1")
+        self.assertFalse(cb_cnh.is_enabled())
+
         campo("fechar").click()
         espera.until(lambda _: not campo("visor").is_displayed())
+        self.assertTrue(navegador.execute_script("return window.__pendentes.at(-1).abortado;"))
+        navegador.execute_script("window.__pendentes.at(-1).resolverTardiamente();")
+        espera.until(lambda _: navegador.execute_script("return window.__pendentes.at(-1).concluido;"))
+        self.assertFalse(campo("visor").is_displayed())
         self.assertFalse(cb_cnh.is_enabled())
-        navegador.execute_script("while (window.__pendentes.length) window.__pendentes.shift()();")
+        assert_sem_imagem_residual()
+        assert_blobs_revogados()
 
-        # 2b. Troca para veículo durante renderização pendente.
+        # 2b. Trocar de documento durante /paginas/1 efetivamente pendente (resposta tardia descartada).
+        linha_res = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='RESIDENCIA']]")
+        cb_res = linha_res.find_element(By.TAG_NAME, "input")
+        rev_res = cb_res.get_attribute("data-revisao")
+        navegador.execute_script("window.__pausarAlvo = arguments[0] + '/paginas/1'; window.__ignorarAbort = true;", rev_cnh)
         linha_cnh.find_element(By.TAG_NAME, "button").click()
-        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        aguardar_pendente(rev_cnh + "/paginas/1")
+
+        linha_res.find_element(By.TAG_NAME, "button").click()
+        espera.until(lambda _: campo("indicadorPagina").text == "Página 1 de 3" and cb_res.is_enabled())
+        self.assertTrue(navegador.execute_script("return window.__pendentes.at(-1).abortado;"))
+        self.assertFalse(cb_cnh.is_enabled())
+
+        navegador.execute_script("window.__pendentes.at(-1).resolverTardiamente();")
+        espera.until(lambda _: navegador.execute_script("return window.__pendentes.at(-1).concluido;"))
+        self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
+        self.assertIn("Comprovante de residência", campo("visorTitulo").text)
+        self.assertEqual(cb_res.get_attribute("data-revisao"), rev_res)
+        self.assertTrue(cb_res.is_enabled())
+        self.assertFalse(cb_cnh.is_enabled())
+        campo("fechar").click()
+        espera.until(lambda _: not campo("visor").is_displayed())
+        assert_blobs_revogados()
+
+        # 2c. Trocar de motorista para veículo durante /paginas/1 efetivamente pendente.
+        navegador.execute_script("window.__pausarAlvo = arguments[0] + '/paginas/1'; window.__ignorarAbort = true;", rev_cnh)
+        linha_cnh.find_element(By.TAG_NAME, "button").click()
+        aguardar_pendente(rev_cnh + "/paginas/1")
+
         self._abrir_cadastro(navegador, espera, placa)
         self.assertFalse(campo("visor").is_displayed())
-        navegador.execute_script("while (window.__pendentes.length) window.__pendentes.shift()();")
+        self.assertTrue(navegador.execute_script("return window.__pendentes.at(-1).abortado;"))
+        navegador.execute_script("window.__pendentes.at(-1).resolverTardiamente();")
+        espera.until(lambda _: navegador.execute_script("return window.__pendentes.at(-1).concluido;"))
+        self.assertFalse(campo("visor").is_displayed())
+        assert_sem_imagem_residual()
+        assert_blobs_revogados()
 
-        # 2c. Logout durante renderização pendente.
+        # 2d. Alterar o contexto administrativo em outra aba durante /paginas/1 efetivamente pendente.
         linha_crlv = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CRLV']]")
+        cb_crlv = linha_crlv.find_element(By.TAG_NAME, "input")
+        rev_crlv = cb_crlv.get_attribute("data-revisao")
+        navegador.execute_script("window.__pausarAlvo = arguments[0] + '/paginas/1'; window.__ignorarAbort = false;", rev_crlv)
         linha_crlv.find_element(By.TAG_NAME, "button").click()
-        espera.until(lambda _: campo("visor").is_displayed() and "Carregando" in campo("visorEstado").text)
+        aguardar_pendente(rev_crlv + "/paginas/1")
+        self.assertFalse(cb_crlv.is_enabled())
+
+        aba_a = navegador.current_window_handle
+        navegador.switch_to.new_window("tab")
+        self._login_navegador(navegador, espera, email_b, senha_b, "Admin PDF B")
+        navegador.close()
+        navegador.switch_to.window(aba_a)
+        navegador.execute_script("window.dispatchEvent(new Event('focus'));")
+        espera.until(lambda _: "/admin/login.html" in navegador.current_url)
+
+        # 2e. Encerrar a sessão administrativa (#sair) durante /paginas/1 efetivamente pendente.
+        self._login_navegador(navegador, espera, email, senha, "Admin PDF Rev")
+        self._abrir_cadastro(navegador, espera, placa)
+        instalar_espiao_e_interceptador()
+        linha_crlv = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CRLV']]")
+        cb_crlv = linha_crlv.find_element(By.TAG_NAME, "input")
+        rev_crlv = cb_crlv.get_attribute("data-revisao")
+        navegador.execute_script("window.__pausarAlvo = arguments[0] + '/paginas/1'; window.__ignorarAbort = false;", rev_crlv)
+        linha_crlv.find_element(By.TAG_NAME, "button").click()
+        aguardar_pendente(rev_crlv + "/paginas/1")
+        self.assertFalse(cb_crlv.is_enabled())
+
         campo("sair").click()
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
         self._verificar_sem_erros_csp(navegador)

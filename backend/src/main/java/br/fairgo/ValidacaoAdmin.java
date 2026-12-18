@@ -1,8 +1,8 @@
 package br.fairgo;
 
 import br.fairgo.documentos.FormatoDocumento;
-import br.fairgo.documentos.PdfSeguro;
 import br.fairgo.documentos.PdfVisualizacao;
+import br.fairgo.documentos.ProcessoPdf;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -141,7 +141,7 @@ class ValidacaoAdmin {
         try {
             int total = PdfVisualizacao.contarPaginas(dados);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PaginasPdf(total));
-        } catch (PdfSeguro.Ocupado e) {
+        } catch (ProcessoPdf.Ocupado e) {
             throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Processamento ocupado");
         } catch (SocketTimeoutException e) {
             throw new ResponseStatusException(GATEWAY_TIMEOUT, "Tempo excedido ao processar documento");
@@ -162,11 +162,11 @@ class ValidacaoAdmin {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .contentType(MediaType.IMAGE_JPEG)
                     .body(jpeg);
-        } catch (PdfSeguro.Ocupado e) {
+        } catch (ProcessoPdf.Ocupado e) {
             throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Processamento ocupado");
         } catch (SocketTimeoutException e) {
             throw new ResponseStatusException(GATEWAY_TIMEOUT, "Tempo excedido ao processar página");
-        } catch (PdfSeguro.SaidaExcedida e) {
+        } catch (ProcessoPdf.SaidaExcedida e) {
             throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Página acima do limite");
         } catch (IOException | IllegalArgumentException e) {
             throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "Página ou PDF inválido");

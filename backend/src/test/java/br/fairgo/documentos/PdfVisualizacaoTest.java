@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,14 @@ class PdfVisualizacaoTest {
             for (int i = 0; i < paginas; i++) {
                 doc.addPage(new PDPage());
             }
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static byte[] pdfComDimensao(float largura, float altura) throws IOException {
+        try (var doc = new PDDocument(); var out = new ByteArrayOutputStream()) {
+            doc.addPage(new PDPage(new PDRectangle(largura, altura)));
             doc.save(out);
             return out.toByteArray();
         }
@@ -52,6 +61,8 @@ class PdfVisualizacaoTest {
         assertThrows(IOException.class, () -> PdfVisualizacao.contarPaginas(new byte[] {1, 2, 3, 4}));
         assertThrows(IOException.class, () -> PdfVisualizacao.contarPaginas(pdfProtegido()));
         assertThrows(IOException.class, () -> PdfVisualizacao.contarPaginas(pdfComPaginas(11)));
+        assertThrows(IOException.class, () -> PdfVisualizacao.contarPaginas(pdfComDimensao(14401f, 100f)));
+        assertThrows(IOException.class, () -> PdfVisualizacao.contarPaginas(pdfComDimensao(0f, 100f)));
         assertThrows(IllegalArgumentException.class, () -> PdfVisualizacao.renderizarPagina(pdfComPaginas(1), 0));
     }
 }

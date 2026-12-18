@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
@@ -22,12 +21,12 @@ public final class PdfVisualizacao extends ProcessoPdf {
         String texto = new String(resposta, StandardCharsets.US_ASCII);
         if (!texto.startsWith("PAGINAS:")) throw new IOException("Resposta inválida");
         int total = Integer.parseInt(texto.substring(8));
-        if (total < 1 || total > 10) throw new IOException("Quantidade de páginas inválida");
+        if (total < 1 || total > ValidadorPdf.MAX_PAGINAS) throw new IOException("Quantidade de páginas inválida");
         return total;
     }
 
     public static byte[] renderizarPagina(byte[] pdf, int pagina) throws IOException {
-        if (pagina < 1 || pagina > 10) throw new IllegalArgumentException("Página inválida");
+        if (pagina < 1 || pagina > ValidadorPdf.MAX_PAGINAS) throw new IllegalArgumentException("Página inválida");
         byte[] imagem = processar(pdf, PdfVisualizacao.class, Integer.toString(pagina));
         if (imagem.length < 3 || imagem[0] != (byte) 0xFF || imagem[1] != (byte) 0xD8) {
             throw new IOException("Saída inválida");
@@ -38,15 +37,13 @@ public final class PdfVisualizacao extends ProcessoPdf {
     public static void main(String[] args) throws IOException {
         if (args.length != 1) throw new IOException("Argumento inválido");
         int pagina = Integer.parseInt(args[0]);
-        if (pagina < 0 || pagina > 10) throw new IOException("Página inválida");
+        if (pagina < 0 || pagina > ValidadorPdf.MAX_PAGINAS) throw new IOException("Página inválida");
         var saida = System.out;
         System.setOut(System.err);
         ImageIO.setUseCache(false);
         byte[] entrada = System.in.readNBytes(LIMITE + 1);
-        if (entrada.length > LIMITE || !FormatoDocumento.ehPdf(entrada)) throw new IOException("PDF inválido");
-        try (var doc = Loader.loadPDF(entrada)) {
+        try (var doc = ValidadorPdf.carregarValidado(entrada)) {
             int paginas = doc.getNumberOfPages();
-            if (doc.isEncrypted() || paginas < 1 || paginas > 10) throw new IOException("PDF inválido");
             if (pagina == 0) {
                 saida.write(("PAGINAS:" + paginas).getBytes(StandardCharsets.US_ASCII));
                 saida.flush();
@@ -55,7 +52,6 @@ public final class PdfVisualizacao extends ProcessoPdf {
             if (pagina > paginas) throw new IOException("Página inexistente");
             var caixa = doc.getPage(pagina - 1).getCropBox();
             float lado = Math.max(caixa.getWidth(), caixa.getHeight());
-            if (!Float.isFinite(lado) || lado <= 0 || lado > 14400) throw new IOException("Dimensão inválida");
             var renderer = new PDFRenderer(doc);
             renderer.setSubsamplingAllowed(true);
             BufferedImage imagem = renderer.renderImage(pagina - 1, Math.min(2f, 1800f / lado), ImageType.RGB);

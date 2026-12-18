@@ -35,9 +35,9 @@ class Cofre {
                 dados = JpegSeguro.regravar(dados);
             }
             return new Preparado(formato, cifra.cifrar(dados, contexto(dono, tipo, formato)));
-        } catch (PdfSeguro.Ocupado e) {
+        } catch (ProcessoPdf.Ocupado e) {
             throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Tente novamente");
-        } catch (PdfSeguro.SaidaExcedida e) {
+        } catch (ProcessoPdf.SaidaExcedida e) {
             throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Cópia visual acima de 4 MiB");
         } catch (IOException | IllegalArgumentException e) {
             throw new ResponseStatusException(BAD_REQUEST, "Documento inválido");

@@ -10,6 +10,9 @@ import java.util.concurrent.*;
 import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.*;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.Test;
 
 class DocumentosTest {
@@ -83,7 +86,7 @@ class DocumentosTest {
                     inicio.await(10, TimeUnit.SECONDS);
                     try {
                         return FormatoDocumento.ehPdf(PdfSeguro.converter(documento));
-                    } catch (PdfSeguro.Ocupado e) {
+                    } catch (ProcessoPdf.Ocupado e) {
                         return false;
                     }
                 }));
@@ -93,6 +96,60 @@ class DocumentosTest {
             assertTrue(aceitos > 0 && aceitos < pedidos);
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void validadorCompartilhadoRejeitaCriptografiaPaginasEDimensoesInvalidas() throws Exception {
+        byte[] vazio = new byte[0];
+        assertThrows(IOException.class, () -> ValidadorPdf.carregarValidado(vazio));
+        assertThrows(IOException.class, () -> PdfSeguro.converter(vazio));
+        assertThrows(IOException.class, () -> TextoPdf.lerNoProcessoFilho(vazio));
+
+        byte[] zeroPaginas = pdf(0);
+        assertThrows(IOException.class, () -> ValidadorPdf.carregarValidado(zeroPaginas));
+
+        byte[] criptografado;
+        try (var doc = new PDDocument(); var out = new ByteArrayOutputStream()) {
+            doc.addPage(new PDPage());
+            doc.protect(new StandardProtectionPolicy("dono", "usuario", new AccessPermission()));
+            doc.save(out);
+            criptografado = out.toByteArray();
+        }
+        assertThrows(IOException.class, () -> ValidadorPdf.carregarValidado(criptografado));
+        assertThrows(IOException.class, () -> PdfSeguro.converter(criptografado));
+        assertThrows(IOException.class, () -> TextoPdf.lerNoProcessoFilho(criptografado));
+
+        byte[] dimensaoExcessiva = pdfComTamanho(14401f, 200f);
+        assertThrows(IOException.class, () -> ValidadorPdf.carregarValidado(dimensaoExcessiva));
+        assertThrows(IOException.class, () -> PdfSeguro.converter(dimensaoExcessiva));
+        assertThrows(IOException.class, () -> TextoPdf.lerNoProcessoFilho(dimensaoExcessiva));
+
+        // Endurecimento DUP-02: dimensão zero em apenas um eixo agora é rejeitada também por PdfSeguro.
+        byte[] larguraZero = pdfComTamanho(0f, 200f);
+        assertThrows(IOException.class, () -> ValidadorPdf.carregarValidado(larguraZero));
+        assertThrows(IOException.class, () -> PdfSeguro.converter(larguraZero));
+        assertThrows(IOException.class, () -> TextoPdf.lerNoProcessoFilho(larguraZero));
+    }
+
+    @Test
+    void interrupcaoDuranteConversaoPreservaFlagELiberaVaga() throws Exception {
+        byte[] valido = pdf(1);
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(IOException.class, () -> PdfSeguro.converter(valido));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertTrue(FormatoDocumento.ehPdf(PdfSeguro.converter(valido)));
+    }
+
+    private static byte[] pdfComTamanho(float largura, float altura) throws IOException {
+        try (var documento = new PDDocument(); var saida = new ByteArrayOutputStream()) {
+            documento.addPage(new PDPage(new PDRectangle(largura, altura)));
+            documento.save(saida);
+            return saida.toByteArray();
         }
     }
 }

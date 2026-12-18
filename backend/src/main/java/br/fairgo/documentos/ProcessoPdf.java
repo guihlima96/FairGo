@@ -5,6 +5,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 public abstract class ProcessoPdf {
+    public static final class Ocupado extends IOException {}
+    public static final class SaidaExcedida extends IOException {}
     private static final int LIMITE = FormatoDocumento.LIMITE_BYTES;
     private static final Semaphore VAGAS = new Semaphore(2);
     protected static byte[] processar(byte[] dados, Class<?> trabalhador) throws IOException {
@@ -13,7 +15,7 @@ public abstract class ProcessoPdf {
 
     protected static byte[] processar(byte[] dados, Class<?> trabalhador, String... args) throws IOException {
         FormatoDocumento.conferirEntrada(dados);
-        if (!VAGAS.tryAcquire()) throw new PdfSeguro.Ocupado();
+        if (!VAGAS.tryAcquire()) throw new Ocupado();
         try {
             return executar(dados, trabalhador, args);
         } finally {
@@ -23,7 +25,7 @@ public abstract class ProcessoPdf {
 
     private static byte[] executar(byte[] dados, Class<?> trabalhador, String... args) throws IOException {
         String classe = trabalhador.getName();
-        boolean jar = PdfSeguro.class.getResource("PdfSeguro.class").toString().contains("BOOT-INF/");
+        boolean jar = ProcessoPdf.class.getResource("ProcessoPdf.class").toString().contains("BOOT-INF/");
         var comando = new ArrayList<String>();
         comando.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
         comando.add("-Xmx160m");
@@ -52,7 +54,7 @@ public abstract class ProcessoPdf {
                 }
             });
             if (!processo.waitFor(15, TimeUnit.SECONDS)) throw new java.net.SocketTimeoutException("Tempo de processamento excedido");
-            if (processo.exitValue() == 2) throw new PdfSeguro.SaidaExcedida();
+            if (processo.exitValue() == 2) throw new SaidaExcedida();
             if (processo.exitValue() != 0) throw new IOException("PDF inválido");
             envio.get();
             byte[] copia = leitura.get();
