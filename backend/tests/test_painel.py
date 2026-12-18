@@ -605,7 +605,7 @@ class Painel(unittest.TestCase):
         navegador.execute_script("window.__pendentes.at(-1).resolverTardiamente();")
         espera.until(lambda _: navegador.execute_script("return window.__pendentes.at(-1).concluido;"))
         self.assertEqual(campo("indicadorPagina").text, "Página 1 de 3")
-        self.assertIn("Comprovante de residência", campo("visorTitulo").text)
+        self.assertIn("RESIDENCIA", campo("visorTitulo").text)
         self.assertEqual(cb_res.get_attribute("value"), rev_res)
         self.assertTrue(cb_res.is_enabled())
         self.assertFalse(cb_cnh.is_enabled())
