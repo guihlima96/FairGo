@@ -38,6 +38,7 @@ class _VehiclesState extends State<VehiclesPage> {
   Vehicle? selected;
   bool? air;
   String? notice;
+  String? _uncertainRemovalId;
   bool busy = false;
   _View view = _View.list;
   @override
@@ -57,6 +58,7 @@ class _VehiclesState extends State<VehiclesPage> {
 
   Future<void> run(Future<void> Function() operation) async {
     if (busy) return;
+    final token = widget.token;
     setState(() {
       busy = true;
       notice = null;
@@ -64,12 +66,14 @@ class _VehiclesState extends State<VehiclesPage> {
     try {
       await operation();
     } on DriverFailure catch (e) {
-      if (mounted && e.status == 401) {
+      if (!mounted || widget.token != token) return;
+      if (e.status == 401) {
         await widget.expired();
       } else {
         notice = e.message;
       }
     } catch (_) {
+      if (!mounted || widget.token != token) return;
       notice = 'Resposta indisponível. Atualize a consulta.';
     } finally {
       if (mounted) setState(() => busy = false);
@@ -97,22 +101,37 @@ class _VehiclesState extends State<VehiclesPage> {
   }
 
   Future<void> pick() async {
+    final token = widget.token;
+    final originView = view;
+    final originVehicleId = selected?.id;
     final Map<String, dynamic>? file;
     try {
       file = await const MethodChannel('br.fairgo.driver/pdf')
           .invokeMapMethod<String, dynamic>('select');
     } on PlatformException catch (error) {
+      if (!mounted || widget.token != token) return;
       notice = error.code == 'size'
           ? 'O limite é 4 MiB.'
           : 'Falha ao abrir o documento.';
       return;
     }
-    if (file == null || !mounted) return;
+    if (file == null ||
+        !mounted ||
+        widget.token != token ||
+        view != originView ||
+        selected?.id != originVehicleId) {
+      return;
+    }
     final name = file['nome'] as String;
     final bytes = file['bytes'] as Uint8List;
     discard();
-    final result = await widget.api.analyzePdf(widget.token, bytes);
-    if (!mounted) return;
+    final result = await widget.api.analyzePdf(token, bytes);
+    if (!mounted ||
+        widget.token != token ||
+        view != originView ||
+        selected?.id != originVehicleId) {
+      return;
+    }
     filename = name;
     pdf = bytes;
     preview = result;
@@ -159,8 +178,17 @@ class _VehiclesState extends State<VehiclesPage> {
   }
 
   Future<void> pickManual() async {
+    final token = widget.token;
+    final originView = view;
+    final originVehicleId = selected?.id;
     final file = await pickDocument();
-    if (file != null && mounted) manual = file;
+    if (file != null &&
+        mounted &&
+        widget.token == token &&
+        view == originView &&
+        selected?.id == originVehicleId) {
+      manual = file;
+    }
   }
 
   Future<void> sendAndRefresh(Vehicle v, Future<void> Function() send) async {
@@ -255,18 +283,34 @@ class _VehiclesState extends State<VehiclesPage> {
     ];
   }
 
-  Future<void> list() async {
+  void _clearVehicleContext() {
     discard();
-    view = _View.list;
-    items = null;
     selected = null;
-    items = await widget.api.vehicles(widget.token);
+    _uncertainRemovalId = null;
+    year.clear();
+    doors.clear();
+    city.clear();
+    air = null;
+    view = _View.list;
+  }
+
+  Future<void> list() async {
+    final token = widget.token;
+    _clearVehicleContext();
+    items = null;
+    final refreshed = await widget.api.vehicles(token);
+    if (!mounted || widget.token != token) return;
+    items = refreshed;
   }
 
   Future<void> detail(String id) async {
-    final v = await widget.api.vehicle(widget.token, id);
-    if (!mounted) return;
-    if (!widget.api.crlvAssisted) discard();
+    final token = widget.token;
+    final v = await widget.api.vehicle(token, id);
+    if (!mounted || widget.token != token) return;
+    if (!widget.api.crlvAssisted || (selected != null && selected!.id != id)) {
+      discard();
+    }
+    _uncertainRemovalId = null;
     selected = v;
     year.text = v.data?.year.toString() ?? '';
     doors.text = v.data?.doors.toString() ?? '';
@@ -381,6 +425,103 @@ class _VehiclesState extends State<VehiclesPage> {
     ],
     decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
   );
+  Future<void> confirmRemove() async {
+    final v = selected;
+    if (v == null || busy) return;
+    if (_uncertainRemovalId == v.id) {
+      await run(() => _reconcileRemoval(v, beforeRetry: true));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remover veículo'),
+        content: Text(
+          'O veículo ${v.plate} deixará de aparecer na sua lista de veículos disponíveis. '
+          'O recadastro desta placa depende de um procedimento ainda não disponível. '
+          'Deseja continuar?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirmar remoção'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || selected?.id != v.id) return;
+    await run(() => removeAndRefresh(v));
+  }
+
+  Future<void> _reconcileRemoval(Vehicle v, {bool beforeRetry = false}) async {
+    final token = widget.token;
+    try {
+      final refreshed = await widget.api.vehicles(token);
+      if (!mounted || widget.token != token) return;
+      items = refreshed;
+      final remaining = refreshed.where((item) => item.id == v.id).toList();
+      if (remaining.isEmpty) {
+        _clearVehicleContext();
+        notice = 'Veículo ${v.plate} removido da sua lista.';
+        return;
+      }
+      _uncertainRemovalId = null;
+      selected = remaining.first;
+      notice = beforeRetry
+          ? 'Veículo ${v.plate} ainda consta na sua lista. Toque em Remover veículo novamente se desejar desvinculá-lo.'
+          : 'Não foi possível confirmar a remoção. Lista atualizada.';
+    } on DriverFailure catch (error) {
+      if (!mounted || widget.token != token) return;
+      if (error.status == 401) rethrow;
+      _uncertainRemovalId = v.id;
+      notice = 'Não foi possível confirmar a remoção nem atualizar a lista. Consulte o estado atual antes de tentar novamente.';
+    } catch (_) {
+      if (!mounted || widget.token != token) return;
+      _uncertainRemovalId = v.id;
+      notice = 'Não foi possível confirmar a remoção nem atualizar a lista. Consulte o estado atual antes de tentar novamente.';
+    }
+  }
+
+  Future<void> removeAndRefresh(Vehicle v) async {
+    final token = widget.token;
+    try {
+      await widget.api.removeVehicle(token, v.id);
+    } on DriverFailure catch (error) {
+      if (!mounted || widget.token != token) return;
+      if (error.status != null && error.status! < 500) rethrow;
+      // Resultado incerto (timeout, rede ou 5xx): reconcilia sem repetir DELETE.
+      await _reconcileRemoval(v);
+      return;
+    } catch (_) {
+      if (!mounted || widget.token != token) return;
+      await _reconcileRemoval(v);
+      return;
+    }
+    if (!mounted || widget.token != token) return;
+    _clearVehicleContext();
+    items = null;
+    final confirmation = 'Veículo ${v.plate} removido da sua lista.';
+    try {
+      final refreshed = await widget.api.vehicles(token);
+      if (!mounted || widget.token != token) return;
+      items = refreshed;
+      notice = confirmation;
+    } on DriverFailure catch (error) {
+      if (!mounted || widget.token != token) return;
+      if (error.status == 401) rethrow;
+      notice =
+          '$confirmation Não foi possível atualizar a lista. Toque em Atualizar lista.';
+    } catch (_) {
+      if (!mounted || widget.token != token) return;
+      notice =
+          '$confirmation Não foi possível atualizar a lista. Toque em Atualizar lista.';
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: driverAppearance(context),
@@ -559,6 +700,12 @@ class _VehiclesState extends State<VehiclesPage> {
                           FilledButton(
                             onPressed: busy ? null : () => run(save),
                             child: const Text('Salvar dados técnicos'),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : confirmRemove,
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Remover veículo'),
                           ),
                           if (busy) const LinearProgressIndicator(),
                           if (notice != null)

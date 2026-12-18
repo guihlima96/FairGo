@@ -194,6 +194,19 @@ class Painel(unittest.TestCase):
         self.assertIn("APROVADO", campo("situacao").text)
         self._verificar_sem_erros_csp(navegador)
 
+        # O arquivo histórico permite consulta, sem contar o veículo como aprovado ativo.
+        sql(f"UPDATE veiculos SET desvinculado_em=now(), desvinculado_por='teste' WHERE id='{veiculo}'")
+        campo("atualizarFila").click()
+        espera.until(lambda _: placa in campo("desvinculados").text)
+        for grupo in ("incompletos", "prontos", "aprovados", "rejeitados"):
+            self.assertNotIn(placa, campo(grupo).text)
+        campo("desvinculados").find_element(By.XPATH, f".//button[contains(.,'{placa}')]").click()
+        espera.until(lambda _: "Desvinculado" in campo("situacao").text)
+        self.assertIn("Análise fictícia", campo("historico").text)
+        self.assertFalse(campo("decisao").is_displayed())
+        self.assertFalse(campo("documentos").find_elements(By.CSS_SELECTOR, "input[type=checkbox]"))
+        self.assertIn("Visualizar CRLV", campo("documentos").text)
+
         # Logout encerra sessão e redireciona ao login.
         campo("sair").click()
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)

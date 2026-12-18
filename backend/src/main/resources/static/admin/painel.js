@@ -258,7 +258,7 @@ function botao(texto, acao) {
     b.onclick = () => executar(acao);
     return b;
 }
-const grupos = ["incompletos", "prontos", "aprovados", "rejeitados"];
+const grupos = ["incompletos", "prontos", "aprovados", "rejeitados", "desvinculados"];
 let linhasFila = null;
 let versaoFila = 0;
 let atualizando = false;
@@ -277,7 +277,7 @@ function mostrarFila() {
     for (const grupo of grupos) el(grupo).replaceChildren();
     for (const cadastro of linhasFila) {
         if (el("filtro").value && el("filtro").value !== cadastro.tipo) continue;
-        const grupo = cadastro.situacao === "PENDENTE"
+        const grupo = cadastro.desvinculado ? "desvinculados" : cadastro.situacao === "PENDENTE"
             ? (cadastro.prontoParaAnalise ? "prontos" : "incompletos") : cadastro.situacao.toLowerCase() + "s";
         contagens[grupo]++;
         const nome = nomes[cadastro.tipo] + " · " + cadastro.descricao;
@@ -287,7 +287,8 @@ function mostrarFila() {
         evidencias.style.display = "block";
         evidencias.textContent = "Enviados: " + (cadastro.enviados.join(", ") || "nenhum") +
             ". Ausentes: " + (cadastro.ausentes.join(", ") || "nenhum") + "." +
-            (cadastro.tipo === "VEICULO" ? " Dados técnicos " + (cadastro.dadosTecnicosPresentes ? "presentes." : "ausentes.") : "");
+            (cadastro.tipo === "VEICULO" ? " Dados técnicos " + (cadastro.dadosTecnicosPresentes ? "presentes." : "ausentes.") : "") +
+            (cadastro.desvinculado ? " (Desvinculado)" : "");
         linha.append(evidencias);
         if (cadastro.codigoPublico) linha.append("Motivo público: " + cadastro.codigoPublico);
     }
@@ -295,7 +296,7 @@ function mostrarFila() {
 }
 async function fila() {
     const versao = ++versaoFila;
-    const linhas = await (await api("fila")).json();
+    const linhas = await (await api("fila?incluirDesvinculados=true")).json();
     if (versao !== versaoFila) return;
     if (JSON.stringify(linhas) === JSON.stringify(linhasFila)) return;
     linhasFila = linhas;
@@ -340,11 +341,11 @@ async function consultar(tipo, id, nome, opcoes = {}) {
     el("titulo").textContent = cadastro.nomeMotorista || nome;
     el("identidade").checked = false;
     el("identificacao").hidden = tipo !== "MOTORISTA";
-    el("situacao").textContent = "Situação: " + cadastro.situacao;
+    el("situacao").textContent = "Situação: " + cadastro.situacao + (cadastro.desvinculado ? " (Desvinculado)" : "");
     const v = cadastro.dadosVeiculo[0];
     el("dados").textContent = v ? v.portas + " portas · Ar-condicionado: " + (v.ar_condicionado ? "sim" : "não")
         + " · Fabricação: " + v.ano_fabricacao + " · Município (IBGE): " + v.municipio : "";
-    const pendente = cadastro.situacao === "PENDENTE";
+    const pendente = cadastro.situacao === "PENDENTE" && !cadastro.desvinculado;
     for (const doc of cadastro.documentos) {
         const linha = item("documentos", doc.tipo + (doc.validade ? " · Validade: " + doc.validade : "")
             + (doc.ear == null ? "" : " · EAR: " + (doc.ear ? "sim" : "não")));

@@ -29,7 +29,7 @@ class CadastroVeiculoDriver {
             SELECT v.id,v.placa,v.situacao,d.portas,d.ar_condicionado,d.ano_fabricacao,d.municipio,c.id AS crlv
             FROM veiculos v LEFT JOIN dados_veiculo d ON d.veiculo_id=v.id
             LEFT JOIN documentos_cadastro c ON c.veiculo_id=v.id AND c.tipo='CRLV'
-            WHERE v.motorista_id=?
+            WHERE v.motorista_id=? AND v.desvinculado_em IS NULL
             """;
     private static final RowMapper<Veiculo> VEICULO = (rs,n) -> new Veiculo(rs.getObject("id",UUID.class),
             rs.getString("placa"),rs.getString("situacao"), rs.getObject("portas") == null ? null :
@@ -64,6 +64,13 @@ class CadastroVeiculoDriver {
     public Veiculo consultar(@PathVariable UUID id, Principal sessao) {
         return db.query(CONSULTA + " AND v.id=?", VEICULO, UUID.fromString(sessao.getName()), id)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+    }
+
+    @DeleteMapping("/veiculos/{id}")
+    @ResponseStatus(NO_CONTENT)
+    public void desvincular(@PathVariable UUID id, Principal sessao) {
+        UUID motorista = UUID.fromString(sessao.getName());
+        cadastros.desvincularVeiculo(id, motorista, () -> "driver:" + motorista);
     }
 
     @PutMapping("/veiculos/{id}/dados")
