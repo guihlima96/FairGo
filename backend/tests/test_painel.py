@@ -655,8 +655,9 @@ class Painel(unittest.TestCase):
         espera.until(lambda _: "/admin/login.html" in navegador.current_url)
 
         # 2e. Encerrar a sessão administrativa (#sair) durante /paginas/1 efetivamente pendente.
-        navegador.delete_all_cookies()
-        self._login_navegador(navegador, espera, email, senha, "Admin PDF Rev")
+        navegador.get(URL + "/admin/index.html")
+        espera.until(lambda _: "Admin PDF B" in campo("adminIdentificacao").text
+                     and campo("aviso").text == "Fila atualizada.")
         self._abrir_cadastro(navegador, espera, placa)
         instalar_espiao_e_interceptador()
         linha_crlv = campo("documentos").find_element(By.XPATH, ".//li[.//input[@data-tipo='CRLV']]")
